@@ -1,7 +1,9 @@
 // Offline support.
-// Network first (so updates show up straight away when online),
-// falling back to the saved copy when there is no signal.
-const CACHE = "pt-v11";
+// Network first (so updates show up straight away when online), falling back to the saved copy when
+// there's no signal, or after 2.5 s on weak gym Wi-Fi if a saved copy exists. With no saved copy it
+// keeps waiting for the network rather than showing a broken page. Only good responses are saved.
+const CACHE = "pt-v12";
+const SLOW_MS = 2500;
 const SHELL = [
   "./",
   "index.html",
@@ -31,13 +33,28 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET" || new URL(req.url).origin !== self.location.origin) return;
-  event.respondWith(
-    fetch(req, { cache: "no-cache" })
-      .then((res) => {
-        const copy = res.clone();
-        caches.open(CACHE).then((c) => c.put(req, copy));
-        return res;
-      })
-      .catch(() => caches.match(req, { ignoreSearch: true }).then((r) => r || caches.match("index.html")))
-  );
+  const network = fetch(req, { cache: "no-cache" }).then(async (res) => {
+    if (res.ok) {
+      const cache = await caches.open(CACHE);
+      await cache.put(req, res.clone()); // never save error pages or Wi-Fi login pages
+    }
+    return res;
+  });
+  event.waitUntil(network.catch(() => {})); // let a slow download finish and refresh the saved copy
+  event.respondWith(respond(req, network));
 });
+
+async function respond(req, network) {
+  const cached =
+    (await caches.match(req, { ignoreSearch: true })) ||
+    (req.mode === "navigate" ? await caches.match("index.html") : undefined);
+  if (!cached) {
+    return network.catch(() => new Response("You're offline and this hasn't been saved on the phone yet.", {
+      status: 503,
+      headers: { "Content-Type": "text/plain; charset=utf-8" },
+    }));
+  }
+  const slow = new Promise((resolve) => setTimeout(() => resolve(null), SLOW_MS));
+  const fresh = network.then((res) => (res.ok ? res : null), () => null);
+  return (await Promise.race([fresh, slow])) || cached;
+}

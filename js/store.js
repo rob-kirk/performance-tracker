@@ -194,12 +194,15 @@ export async function restoreEntries(list) {
   const known = new Set(getItems().map((i) => i.id));
   const have = new Set(cache.map((e) => e.id));
   let added = 0;
-  for (const e of list) {
-    if (!e || !e.id || have.has(e.id) || e.profile !== profile || !known.has(e.item) || !Number.isFinite(e.value)) continue;
+  for (let e of list) {
+    if (!e) continue;
+    if (e.item === "vertical-jump") e = { ...e, item: "box-jump" }; // older backups (before v0.4)
+    if (!e.id || have.has(e.id) || e.profile !== profile || !known.has(e.item) || !Number.isFinite(e.value)) continue;
     await tx("readwrite", (s) => s.put(e));
     cache.push(e);
     have.add(e.id);
     added++;
   }
+  if (added) await migrate(); // e.g. restored v0.2 WOD results move into the Rx row
   return added;
 }

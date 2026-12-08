@@ -90,10 +90,16 @@ export function markDirty() {
   setState({ dirty: true });
   scheduleSync();
 }
+export function cancelSync() {
+  clearTimeout(timer);
+  timer = null;
+}
 export function scheduleSync(delay = 3000) {
   if (!getSync() || !syncState().dirty) return;
   clearTimeout(timer);
+  const expectedProfile = getProfile(); // never back up one person's results after switching to another
   timer = setTimeout(async () => {
+    if (getProfile() !== expectedProfile) return;
     if (navigator.onLine === false) return;
     try {
       await pushNow();

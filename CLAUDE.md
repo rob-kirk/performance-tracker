@@ -5,7 +5,7 @@ A personal web app (PWA) for Rob and Tawney to track lift rep-maxes, benchmark W
 ## Stack
 - Plain HTML, CSS and JavaScript modules. **No build step, no npm dependencies.** Files are served as-is by GitHub Pages from the `main` branch root.
 - `index.html` → `js/app.js` (views + routing via `#/...` hash), `js/catalog.js` (categories, result types, starter items), `js/store.js` (on-phone storage: profile in localStorage, results in IndexedDB), `js/results.js` (formatting, parsing, which result is better).
-- `sw.js` = offline support (network first, cache fallback). When adding a new file the app needs offline, add it to `SHELL` in `sw.js` and bump `CACHE`.
+- `sw.js` = offline support: network first; after 2.5 s falls back to a saved copy if one exists (otherwise keeps waiting); only `res.ok` responses are cached. When adding a new file the app needs offline, add it to `SHELL` in `sw.js` and bump `CACHE`.
 - `.nojekyll` must stay so GitHub Pages serves files untouched.
 - App icon source is `icons/icon.svg` (barbell, chosen by Rob); the PNGs are exported from it.
 - Exercise illustrations in `img/moves/` come from the RepDB free tier (repdb.co). Its licence requires the visible credit in Settings: keep it. Do not use the images as input to AI image tools (licence term 5).
@@ -15,6 +15,7 @@ A personal web app (PWA) for Rob and Tawney to track lift rep-maxes, benchmark W
 - Scaled WODs store `load` (lb): heavier load ranks first, then time/score. Timed WODs can be `capped` (value = reps completed); any finished time beats a capped one. Compare with `isBetterEntry`, not raw values.
 - Olympic Total is one session: `parts = {snatch, cj}`, value = the total. Never derive it from separate snatch / C&J maxes.
 - Rob's results never go in this repo (it is public). Bring data in with Settings → Import (paste code, format `pt-import`).
+- Saving is triggered via `queueSave(row)` only: on leaving a row (`focusout`, with a recheck after taps inside the row because iOS doesn't focus checkboxes), and via `flushActiveRow()` on navigation, `visibilitychange` (hidden) and `pagehide`.
 - Saving rules (`saveRow` in `app.js`): better value = new dated entry (history kept); same-day edit = overwrite; worse value on a later day = confirmed correction; empty = confirmed removal.
 - Profiles are fully separate: Rob and Tawney never see each other's data.
 - Defaults: weight in lb (kg allowed per entry), run/cycle distances in km.

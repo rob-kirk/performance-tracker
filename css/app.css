@@ -65,7 +65,7 @@ a.row:active, button.row:active { background: var(--line); }
 .empty p { margin: 4px 0; }
 
 /* Profile picker */
-.center { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px; text-align: center; }
+.center { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px; text-align: center; }
 .logo img { border-radius: 20px; }
 .big { font-size: 28px; margin: 16px 0 4px; }
 .stack { display: flex; flex-direction: column; gap: 12px; width: 100%; max-width: 320px; margin: 24px 0; }

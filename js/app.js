@@ -5,7 +5,7 @@ import {
   allEntries, restoreEntries, setChangeHook,
 } from "./store.js";
 import {
-  getSync, setSync, syncState, setRowBuilder, onSyncChange, markDirty, scheduleSync,
+  getSync, setSync, syncState, setRowBuilder, onSyncChange, markDirty, scheduleSync, cancelSync,
   testConnection, pushNow, pullNow, setupCode, parseSetupCode,
 } from "./sync.js";
 import {
@@ -13,7 +13,7 @@ import {
   isBetterEntry, sameResult, bestEntry, listSummary, readRow, readLoad,
 } from "./results.js";
 
-const APP_VERSION = "0.5.1";
+const APP_VERSION = "0.5.2";
 const app = document.getElementById("app");
 
 // ---------- helpers ----------
@@ -297,13 +297,15 @@ async function saveRow(item, slot, row) {
     // Better, or equal in rank but different (e.g. same total, different split): keep as a new dated result.
     await addEntry({ item: item.id, slot, unit: best.unit, date: today, ...result });
     toast(isBetterEntry(item, candidate, best) ? `New ${label} PR!` : `${label} saved`);
-  } else if (
-    confirm(
-      `Your ${label} is ${formatEntry(item, best)}${when(best)}.\n\n` +
-        `Change it to ${formatEntry(item, candidate)}? Only do this to fix a mistake.`
-    )
-  ) {
-    for (const e of entries) if (e !== best && isBetterEntry(item, e, candidate)) await deleteEntry(e);
+  } else {
+    const alsoRemoved = entries.filter((e) => e !== best && isBetterEntry(item, e, candidate));
+    const extra = alsoRemoved.length
+      ? `\n\nThis also deletes ${alsoRemoved.length} older ${label} result${alsoRemoved.length > 1 ? "s" : ""} better than ${formatEntry(item, candidate)}.`
+      : "";
+    if (!confirm(`Your ${label} is ${formatEntry(item, best)}${when(best)}.\n\nChange it to ${formatEntry(item, candidate)}? Only do this to fix a mistake.${extra}`)) {
+      return refresh();
+    }
+    for (const e of alsoRemoved) await deleteEntry(e);
     await updateEntry(best, result);
     toast(`${label} corrected`);
   }
@@ -320,18 +322,57 @@ app.addEventListener("change", (e) => {
   row.querySelector(".result-fields input").focus();
 });
 
+// Queue a save for a row once (focusout and a flush can both ask for the same row).
+const queuedRows = new WeakSet();
+function queueSave(row) {
+  const list = row && row.closest(".results");
+  if (!list || queuedRows.has(row)) return;
+  queuedRows.add(row);
+  const item = getItem(list.dataset.item);
+  const slot = Number(row.dataset.slot);
+  pending = pending.then(() => saveRow(item, slot, row)).catch(() => toast("Couldn't save. Try again."));
+}
+
+// Save whatever is being typed right now: used when leaving a screen or the app going into the background.
+function flushActiveRow() {
+  const a = document.activeElement;
+  const row = a && a.closest && a.closest(".results .result-row");
+  if (!row) return;
+  queueSave(row);
+  a.blur();
+}
+
+// iPhone Safari doesn't move focus to a checkbox when it's tapped, so tapping "Time-capped" mid-edit looks like
+// leaving the row. Remember taps inside a row for a moment and check again before saving.
+let tappingRow = null;
+let tapTimer = null;
+app.addEventListener("pointerdown", (e) => {
+  tappingRow = e.target.closest(".result-row");
+  clearTimeout(tapTimer);
+  tapTimer = setTimeout(() => (tappingRow = null), 300);
+});
+
 app.addEventListener("focusout", (e) => {
   const row = e.target.closest && e.target.closest(".result-row");
-  const list = row && row.closest(".results");
-  if (!row || !list) return;
+  if (!row || !row.closest(".results")) return;
   // Only act when focus has left the whole row.
   setTimeout(() => {
     if (row.contains(document.activeElement)) return;
-    const item = getItem(list.dataset.item);
-    const slot = Number(row.dataset.slot);
-    pending = pending.then(() => saveRow(item, slot, row)).catch(() => toast("Couldn't save. Try again."));
+    if (tappingRow === row) {
+      // A tap inside the row (e.g. Time-capped). If focus hasn't come back to the row shortly, save anyway.
+      setTimeout(() => {
+        if (!row.contains(document.activeElement)) queueSave(row);
+      }, 350);
+      return;
+    }
+    queueSave(row);
   }, 0);
 });
+
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") flushActiveRow();
+});
+window.addEventListener("pagehide", flushActiveRow);
 
 app.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && e.target.matches(".field, .note")) e.target.blur();
@@ -374,7 +415,8 @@ function viewSettings() {
 function sheetRows() {
   const order = new Map(getItems().map((i, n) => [i.id, n]));
   const catName = new Map(CATEGORIES.map((c) => [c.id, c.name]));
-  const entries = allEntries().sort(
+  const profile = getProfile();
+  const entries = allEntries().filter((e) => e.profile === profile).sort(
     (a, b) => (order.get(a.item) ?? 999) - (order.get(b.item) ?? 999) || a.slot - b.slot || String(a.date || "").localeCompare(String(b.date || ""))
   );
   const bests = new Set();
@@ -548,6 +590,14 @@ async function parseImport(text) {
     } catch {
       return { error: `Found the start of a code, but it's incomplete or damaged (${m[1].replace(/\s+/g, "").length} characters). Copy all of it and try again.` };
     }
+  } else if (!t.includes("{") && /^[A-Za-z0-9+/=\s]{16,}$/.test(t.trim())) {
+    // Older plain-base64 codes (before v0.4.1)
+    try {
+      const bin = atob(t.replace(/\s+/g, ""));
+      data = JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0))));
+    } catch {
+      return { error: "Couldn't read that code. Copy all of it and try again." };
+    }
   } else {
     const a = t.indexOf("{"), b = t.lastIndexOf("}");
     if (a < 0 || b < a) return { error: "Couldn't find an import code. It should start with PT1:" };
@@ -628,11 +678,13 @@ app.addEventListener("click", (e) => {
   } else if (action === "run-import") {
     pending = pending.then(runImport).catch(() => toast("Import failed. Nothing was changed."));
   } else if (action === "pick-profile") {
+    cancelSync();
     setProfile(el.dataset.name);
     location.hash = "#/";
     loadEntries().then(route);
   } else if (action === "change-profile") {
     if (confirm("Change which person this phone belongs to?")) {
+      cancelSync();
       setProfile(null);
       location.hash = "#/";
       loadEntries().then(route);
@@ -640,11 +692,16 @@ app.addEventListener("click", (e) => {
   }
 });
 
-window.addEventListener("hashchange", () => {
+const isHome = (hash) => !hash || hash === "#" || hash === "#/";
+let lastHomeScroll = 0;
+
+window.addEventListener("hashchange", (e) => {
+  if (isHome(new URL(e.oldURL).hash)) lastHomeScroll = window.scrollY;
+  flushActiveRow();
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
   setTimeout(() => {
     route();
-    pending.then(() => window.scrollTo(0, 0));
+    pending.then(() => window.scrollTo(0, isHome(location.hash) ? lastHomeScroll : 0));
   }, 0);
 });
 

@@ -33,7 +33,10 @@ function doPost(e) {
       props.setProperty("PASSCODE", code);
       pass = code;
     }
-    if (code !== pass) return json_({ ok: false, error: "Wrong passcode." });
+    if (code !== pass) {
+      Utilities.sleep(1000); // slows down anyone guessing passcodes
+      return json_({ ok: false, error: "Wrong passcode." });
+    }
     if (PROFILES.indexOf(req.profile) < 0) return json_({ ok: false, error: "Unknown profile." });
 
     const ss = SpreadsheetApp.getActiveSpreadsheet();
