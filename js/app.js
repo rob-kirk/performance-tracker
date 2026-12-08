@@ -13,7 +13,7 @@ import {
   isBetterEntry, sameResult, bestEntry, listSummary, listSummaryEntry, readRow, readLoad,
 } from "./results.js";
 
-const APP_VERSION = "0.7.0";
+const APP_VERSION = "0.8.0";
 const app = document.getElementById("app");
 
 // ---------- helpers ----------
@@ -527,7 +527,6 @@ function viewSettings() {
       <ul class="list">
         <li class="row static"><span>Version</span><span class="row-meta">${esc(APP_VERSION)}</span></li>
         <li class="row static"><span>Installed on Home Screen</span><span class="row-meta">${isStandalone() ? "Yes" : "No"}</span></li>
-        <li><a class="row" href="https://repdb.co" target="_blank" rel="noopener"><span>Exercise illustrations by RepDB (repdb.co)</span><span class="chev">›</span></a></li>
       </ul>
     </main>`;
 }

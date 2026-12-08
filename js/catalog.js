@@ -30,8 +30,7 @@ export const RESULT_TYPES = {
   oly_total: { label: "Total", better: "higher" },
 };
 
-// Exercise illustrations: img/moves/<img>-start.webp and <img>-peak.webp
-// (from the RepDB free tier, repdb.co — credit shown in Settings).
+// Exercise illustrations: img/moves/<img>-start.webp and <img>-peak.webp (Rob's own art).
 // Items without a start frame (STILL) show one picture with no animation.
 const IMG = {
   "deadlift": "deadlift",
@@ -69,12 +68,13 @@ const IMG = {
   "nicole": "pull-up",
 };
 export const STILL = new Set(["running", "cycling"]);
-// Illustrations already replaced with Rob's own dark-style art (white figure, blue barbell, charcoal background).
-// Anything not listed is still a RepDB image, which keeps the RepDB credit in Settings.
+// Illustrations drawn in Rob's own dark style (white figure, blue barbell, charcoal background).
+// As of v0.8 every set is Rob's own art; no RepDB images remain.
 export const OWN_ART = new Set([
   "deadlift", "sumo-deadlift", "squat", "front-squat", "overhead-squat",
   "clean", "hang-clean", "clean-and-jerk", "split-jerk", "push-jerk",
-  "snatch", "push-press", "ohp", "thruster",
+  "snatch", "hang-snatch", "push-press", "ohp", "thruster",
+  "bench-press", "weighted-pull-up", "pull-up", "chin-ups", "box-jump", "jump-squat", "running", "cycling",
 ]);
 
 const lift = (id, name) => ({ id, name, category: "lifts", type: "weight_reps", unit: "lb", img: IMG[id] });
