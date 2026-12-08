@@ -69,6 +69,13 @@ const IMG = {
   "nicole": "pull-up",
 };
 export const STILL = new Set(["running", "cycling"]);
+// Illustrations already replaced with Rob's own dark-style art (white figure, blue barbell, charcoal background).
+// Anything not listed is still a RepDB image, which keeps the RepDB credit in Settings.
+export const OWN_ART = new Set([
+  "deadlift", "sumo-deadlift", "squat", "front-squat", "overhead-squat",
+  "clean", "hang-clean", "clean-and-jerk", "split-jerk", "push-jerk",
+  "snatch", "push-press", "ohp", "thruster",
+]);
 
 const lift = (id, name) => ({ id, name, category: "lifts", type: "weight_reps", unit: "lb", img: IMG[id] });
 const wod = (id, name, type) => ({ id, name, category: "wods", type, img: IMG[id] });

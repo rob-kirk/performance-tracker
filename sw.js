@@ -2,7 +2,7 @@
 // Network first (so updates show up straight away when online), falling back to the saved copy when
 // there's no signal, or after 2.5 s on weak gym Wi-Fi if a saved copy exists. With no saved copy it
 // keeps waiting for the network rather than showing a broken page. Only good responses are saved.
-const CACHE = "pt-v15";
+const CACHE = "pt-v16";
 const SLOW_MS = 2500;
 const SHELL = [
   "./",

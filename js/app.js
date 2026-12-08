@@ -1,4 +1,4 @@
-import { CATEGORIES, STILL } from "./catalog.js";
+import { CATEGORIES, STILL, OWN_ART } from "./catalog.js";
 import {
   PROFILES, getProfile, setProfile, getItems, getItem,
   loadEntries, entriesFor, addEntry, updateEntry, deleteEntry, importEntries, storageOk,
@@ -13,7 +13,7 @@ import {
   isBetterEntry, sameResult, bestEntry, listSummary, listSummaryEntry, readRow, readLoad,
 } from "./results.js";
 
-const APP_VERSION = "0.6.2";
+const APP_VERSION = "0.7.0";
 const app = document.getElementById("app");
 
 // ---------- helpers ----------
@@ -30,16 +30,18 @@ const STOPWATCH = `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" s
 
 function thumb(item) {
   if (!item.img) return `<span class="thumb thumb-glyph" aria-hidden="true">${STOPWATCH}</span>`;
-  return `<span class="thumb" aria-hidden="true"><img src="img/moves/${esc(item.img)}-peak.webp" alt="" loading="lazy" width="44" height="44"></span>`;
+  const art = OWN_ART.has(item.img) ? " own-art" : "";
+  return `<span class="thumb${art}" aria-hidden="true"><img src="img/moves/${esc(item.img)}-peak.webp" alt="" loading="lazy" width="44" height="44"></span>`;
 }
 
 function hero(item) {
   if (!item.img) return `<div class="hero hero-glyph" aria-hidden="true">${STOPWATCH}</div>`;
   const base = `img/moves/${esc(item.img)}`;
+  const art = OWN_ART.has(item.img) ? " own-art" : "";
   if (STILL.has(item.img)) {
-    return `<div class="hero"><img src="${base}-peak.webp" alt="${esc(item.name)} illustration"></div>`;
+    return `<div class="hero${art}"><img src="${base}-peak.webp" alt="${esc(item.name)} illustration"></div>`;
   }
-  return `<div class="hero animated" role="img" aria-label="${esc(item.name)} illustration">
+  return `<div class="hero animated${art}" role="img" aria-label="${esc(item.name)} illustration">
       <img src="${base}-start.webp" alt=""><img class="frame-peak" src="${base}-peak.webp" alt="">
     </div>`;
 }
