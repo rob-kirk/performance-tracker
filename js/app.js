@@ -8,7 +8,7 @@ import {
   isBetterEntry, sameResult, bestEntry, listSummary, readRow, readLoad,
 } from "./results.js";
 
-const APP_VERSION = "0.4.1";
+const APP_VERSION = "0.4.2";
 const app = document.getElementById("app");
 
 // ---------- helpers ----------
@@ -357,32 +357,42 @@ function viewSettings() {
 
 // ---------- import ----------
 
-// Import codes are JSON, base64 JSON, or "PT1:" + base64 of gzipped JSON (much shorter to paste).
+// Import codes are "PT1:" + base64 of gzipped JSON (short to paste), or plain JSON.
+// The code is found anywhere in the pasted text, so pasting a whole message from Claude still works.
+// Returns { data } or { error }.
 async function parseImport(text) {
-  const t = text.trim().replace(/[“”]/g, '"').replace(/[‘’]/g, "'");
+  const t = String(text || "").replace(/[“”]/g, '"').replace(/[‘’]/g, "'");
+  if (!t.trim()) return { error: "Nothing was pasted." };
   let data = null;
-  try {
-    if (t.startsWith("PT1:")) {
-      const bytes = Uint8Array.from(atob(t.slice(4).replace(/\s+/g, "")), (c) => c.charCodeAt(0));
+  const m = t.match(/PT1:\s*([A-Za-z0-9+/=\s]+)/);
+  if (m) {
+    if (typeof DecompressionStream === "undefined") return { error: "This phone's software is too old to read import codes. Update iOS and try again." };
+    try {
+      const b64 = m[1].replace(/\s+/g, "");
+      const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
       const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
       data = JSON.parse(await new Response(stream).text());
-    } else if (t.startsWith("{")) {
-      data = JSON.parse(t);
-    } else {
-      const bin = atob(t.replace(/\s+/g, ""));
-      data = JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0))));
+    } catch {
+      return { error: `Found the start of a code, but it's incomplete or damaged (${m[1].replace(/\s+/g, "").length} characters). Copy all of it and try again.` };
     }
-  } catch {
-    return null;
+  } else {
+    const a = t.indexOf("{"), b = t.lastIndexOf("}");
+    if (a < 0 || b < a) return { error: "Couldn't find an import code. It should start with PT1:" };
+    try {
+      data = JSON.parse(t.slice(a, b + 1));
+    } catch {
+      return { error: "Couldn't read that code. Copy all of it and try again." };
+    }
   }
-  return data && data.format === "pt-import" && Array.isArray(data.entries) ? data : null;
+  if (!data || data.format !== "pt-import" || !Array.isArray(data.entries)) return { error: "That isn't a Performance Tracker import code." };
+  return { data };
 }
 
 function viewImport() {
   app.innerHTML = `
     ${header({ title: "Import results", back: true })}
     <main class="content">
-      <p class="muted small">Paste an import code from Claude below. Results you already have are skipped, so importing twice is safe.</p>
+      <p class="muted small">Paste an import code from Claude below. Results you already have are skipped, so importing twice is safe. (App version ${esc(APP_VERSION)})</p>
       <textarea id="import-text" class="import-box" placeholder="Paste import code here" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
       <div id="import-status" class="small"></div>
       <button class="btn primary wide" data-action="run-import">Import</button>
@@ -391,9 +401,9 @@ function viewImport() {
 
 async function runImport() {
   const status = document.getElementById("import-status");
-  const data = await parseImport(document.getElementById("import-text").value);
-  if (!data) {
-    status.textContent = "That code isn't valid. Make sure you copied all of it.";
+  const { data, error } = await parseImport(document.getElementById("import-text").value);
+  if (error) {
+    status.textContent = error;
     return;
   }
   const profile = getProfile();
