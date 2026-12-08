@@ -25,6 +25,7 @@ A personal web app (PWA) for Rob and Tawney to track lift rep-maxes, benchmark W
 ## Design (v0.6 "Athletic Scoreboard", from Gemini's review)
 - Dark-first; accent #0A84FF; cards with 1px `--line` borders. Home: category pills (state kept in `homeCat`/`homeQuery`) and PR value with date underneath.
 - Movement page: compact PR card (`heroStat`/`updateHero`, fed by `listSummaryEntry` in results.js) — keep it in sync after every save. Lifts show 1RM + saved rep maxes; empty ones live in `<details class="more-slots">` (also a `.results` list, so saving works the same). WODs render Rx/Scaled as `.wod-cards` with `.badge`. New PRs get `.pr-flash`.
+- v0.6.1: `pctStrip` (70–90% of the 1RM, nearest 5 lb) under the PR card, refreshed by `updateHero`. Rows with 2+ results get a history toggle (`openHistory` set, `historyList`); Remove deletes one entry after `confirm()` and re-renders via `rerenderRow`. Tapping a row's buttons calls `queueSave(row)` first so typed values aren't lost.
 
 ## Working rules
 - One feature per change. After each push, Rob tests on his iPhone.

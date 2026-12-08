@@ -13,7 +13,7 @@ import {
   isBetterEntry, sameResult, bestEntry, listSummary, listSummaryEntry, readRow, readLoad,
 } from "./results.js";
 
-const APP_VERSION = "0.6.0";
+const APP_VERSION = "0.6.1";
 const app = document.getElementById("app");
 
 // ---------- helpers ----------
@@ -150,9 +150,22 @@ function heroStat(item) {
   return `<span class="kicker">${esc(s.kicker)}</span><span class="pr-big">${esc(s.value)}</span>${sub ? `<span class="pr-date">${esc(sub)}</span>` : ""}`;
 }
 
+// Working weights from the current 1RM, rounded to the nearest 5 lb (lifts with a 1RM only).
+const PERCENTS = [70, 75, 80, 85, 90];
+function pctStrip(item) {
+  if (item.type !== "weight_reps") return "";
+  const one = bestEntry(item, entriesFor(item.id, 1));
+  if (!one) return "";
+  return `<div class="pct-strip" aria-label="Percentages of your 1RM">${PERCENTS.map(
+    (p) => `<div class="pct"><span class="pct-label">${p}%</span><span class="pct-value">${Math.round((one.value * p) / 100 / 5) * 5}</span></div>`
+  ).join("")}</div>`;
+}
+
 function updateHero(item) {
   const el = document.getElementById("hero-stat");
   if (el) el.innerHTML = heroStat(item);
+  const strip = document.getElementById("pct-strip");
+  if (strip) strip.innerHTML = pctStrip(item);
 }
 
 function slotsFor(item) {
@@ -226,23 +239,63 @@ function wodExtras(item, slot, best, capped) {
   return `${load || cap ? `<div class="result-extra">${load}${cap}</div>` : ""}${note}`;
 }
 
+// Which rows have their history open (kept while the app is open, so it survives a save).
+const openHistory = new Set();
+const historyKey = (item, slot) => `${item.id}|${slot}`;
+
+function historyText(item, e) {
+  let t = formatEntry(item, e);
+  if (e.parts) t += ` (${e.parts.snatch} + ${e.parts.cj})`;
+  if (e.load) t += ` @ ${e.load} lb`;
+  return t;
+}
+
+function historyList(item, slot, entries, best) {
+  const sorted = entries.slice().sort(
+    (a, b) => String(b.date || "").localeCompare(String(a.date || "")) || String(b.createdAt || "").localeCompare(String(a.createdAt || ""))
+  );
+  return `<ul class="history" aria-label="${esc(slotLabel(item, slot))} history">${sorted.map((e) => `
+      <li class="history-item">
+        <div class="history-main">
+          <span class="history-value">${esc(historyText(item, e))}${e === best ? ` <span class="pr-tag">PR</span>` : ""}</span>
+          <span class="history-meta">${esc(e.date ? formatDate(e.date) : "No date")}${e.note ? ` · ${esc(e.note)}` : ""}</span>
+        </div>
+        <button class="history-remove" data-action="history-remove" data-id="${esc(e.id)}" aria-label="Remove this result">Remove</button>
+      </li>`).join("")}</ul>`;
+}
+
 function resultRow(item, slot) {
-  const best = bestEntry(item, entriesFor(item.id, slot));
+  const entries = entriesFor(item.id, slot);
+  const best = bestEntry(item, entries);
   const capped = !!(best && best.capped);
   const total = item.type === "oly_total" && best ? ` · ${formatValue(item, best.value)}` : "";
+  const hasHistory = entries.length > 1;
+  const open = hasHistory && openHistory.has(historyKey(item, slot));
+  const label = isWod(item)
+    ? `<span class="badge${slot === SCALED ? " scaled" : ""}">${esc(slotLabel(item, slot))}</span>`
+    : `<span>${esc(slotLabel(item, slot))}${esc(total)}</span>`;
+  const date = best ? esc(formatDate(best.date)) : "";
+  const labelBlock = hasHistory
+    ? `<button class="result-label history-toggle" data-action="toggle-history" aria-expanded="${open}">
+          ${label}
+          <span class="result-date">${date ? `${date} · ` : ""}${entries.length} entries <span class="caret">${open ? "▴" : "▾"}</span></span>
+        </button>`
+    : `<div class="result-label">${label}<span class="result-date">${date}</span></div>`;
   return `
     <li class="result-row" data-slot="${slot}">
       <div class="result-top">
-        <div class="result-label">
-          ${isWod(item)
-            ? `<span class="badge${slot === SCALED ? " scaled" : ""}">${esc(slotLabel(item, slot))}</span>`
-            : `<span>${esc(slotLabel(item, slot))}${esc(total)}</span>`}
-          <span class="result-date">${best ? esc(formatDate(best.date)) : ""}</span>
-        </div>
+        ${labelBlock}
         <div class="result-fields">${rowFields(item, best, capped)}</div>
       </div>
       ${wodExtras(item, slot, best, capped)}
+      ${open ? historyList(item, slot, entries, best) : ""}
     </li>`;
+}
+
+function rerenderRow(item, slot) {
+  const row = document.querySelector(`.results[data-item="${CSS.escape(item.id)}"] .result-row[data-slot="${slot}"]`);
+  if (row) row.outerHTML = resultRow(item, slot);
+  updateHero(item);
 }
 
 function viewItem(id) {
@@ -267,6 +320,7 @@ function viewItem(id) {
         ${hero(item)}
         <div class="hero-stat" id="hero-stat">${heroStat(item)}</div>
       </section>
+      <div id="pct-strip">${pctStrip(item)}</div>
       ${list(main, isWod(item) ? " wod-cards" : "")}
       ${extra.length
         ? `<details class="more-slots"><summary><span class="when-closed">+ Log another rep max</span><span class="when-open">Hide empty rep maxes</span></summary>${list(extra)}</details>`
@@ -721,6 +775,31 @@ app.addEventListener("click", (e) => {
   if (action === "back") {
     if (history.length > 1) history.back();
     else location.hash = "#/";
+  } else if (action === "toggle-history" || action === "history-remove") {
+    const row = el.closest(".result-row");
+    const list = row && row.closest(".results");
+    if (!row || !list) return;
+    const item = getItem(list.dataset.item);
+    const slot = Number(row.dataset.slot);
+    queueSave(row); // keep anything typed in this row before it's redrawn
+    if (action === "toggle-history") {
+      const key = historyKey(item, slot);
+      openHistory.has(key) ? openHistory.delete(key) : openHistory.add(key);
+      pending = pending.then(() => rerenderRow(item, slot));
+    } else {
+      const entry = entriesFor(item.id, slot).find((e) => e.id === el.dataset.id);
+      if (!entry) return;
+      const when = entry.date ? ` from ${formatDate(entry.date)}` : "";
+      if (!confirm(`Remove ${historyText(item, entry)}${when} from your ${slotLabel(item, slot)} history? This can't be undone.`)) return;
+      pending = pending
+        .then(async () => {
+          await deleteEntry(entry);
+          if (entriesFor(item.id, slot).length < 2) openHistory.delete(historyKey(item, slot));
+          rerenderRow(item, slot);
+          toast("Removed");
+        })
+        .catch(() => toast("Couldn't remove. Try again."));
+    }
   } else if (action === "pick-cat") {
     homeCat = el.dataset.cat;
     document.getElementById("pills").innerHTML = homePills();
