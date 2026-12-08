@@ -13,7 +13,7 @@ import {
   isBetterEntry, sameResult, bestEntry, listSummary, readRow, readLoad,
 } from "./results.js";
 
-const APP_VERSION = "0.5.0";
+const APP_VERSION = "0.5.1";
 const app = document.getElementById("app");
 
 // ---------- helpers ----------
@@ -460,9 +460,13 @@ function syncMsg(text) {
 
 async function syncConnect() {
   const raw = document.getElementById("sync-url").value.trim();
-  const fromCode = parseSetupCode(raw);
-  const cfg = fromCode || { url: raw.replace(/\s+/g, ""), code: document.getElementById("sync-code").value.trim() };
-  if (!fromCode && !/^https:\/\/script\.google(usercontent)?\.com\//.test(cfg.url)) return syncMsg("That doesn't look like a Google Apps Script Web app URL. It starts with https://script.google.com/");
+  const pass = document.getElementById("sync-code").value.trim();
+  // A setup code works in either box.
+  const fromCode = parseSetupCode(raw) || parseSetupCode(pass);
+  if (fromCode && fromCode.error) return syncMsg(fromCode.error);
+  const cfg = fromCode || { url: raw.replace(/\s+/g, ""), code: pass };
+  if (!fromCode && !raw) return syncMsg("Paste the setup code (starts with PTSYNC:) or the Web app URL into the top box.");
+  if (!fromCode && !/^https:\/\/script\.google(usercontent)?\.com\//.test(cfg.url)) return syncMsg("That isn't a setup code or a Google Web app URL. A setup code starts with PTSYNC: and a Web app URL starts with https://script.google.com/");
   if (!fromCode && cfg.code.length < 4) return syncMsg("Choose a passcode of at least 4 characters.");
   syncMsg("Connecting…");
   let r;

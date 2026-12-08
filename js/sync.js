@@ -108,13 +108,23 @@ export function scheduleSync(delay = 3000) {
 export function setupCode(cfg = getSync()) {
   return "PTSYNC:" + btoa(JSON.stringify({ url: cfg.url, code: cfg.code }));
 }
+// Accepts the code with line breaks, spaces or invisible characters that messaging apps sometimes add.
+// Returns { url, code }, { error } if it looks like a setup code but is damaged, or null if there's no setup code.
 export function parseSetupCode(text) {
-  const m = String(text || "").match(/PTSYNC:\s*([A-Za-z0-9+/=]+)/);
-  if (!m) return null;
-  try {
-    const c = JSON.parse(atob(m[1]));
-    return c.url && c.code ? c : null;
-  } catch {
-    return null;
+  const t = String(text || "").replace(/[\s​-‍⁠﻿]+/g, "");
+  const i = t.toUpperCase().indexOf("PTSYNC:");
+  if (i < 0) return null;
+  const run = t.slice(i + 7).match(/^[A-Za-z0-9+/=_-]*/)[0].replace(/-/g, "+").replace(/_/g, "/");
+  // Words pasted straight after the code can stick to it, so try the longest piece that decodes cleanly.
+  for (let n = run.length; n >= 8; n--) {
+    let b64 = run.slice(0, n).replace(/=+$/, "");
+    while (b64.length % 4) b64 += "=";
+    try {
+      const c = JSON.parse(atob(b64));
+      if (c && c.url && c.code) return { url: c.url, code: c.code };
+    } catch {
+      /* try a shorter piece */
+    }
   }
+  return { error: "That setup code is incomplete or damaged. On the other phone, tap “Set up another phone” again and copy the whole code." };
 }
