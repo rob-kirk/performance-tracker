@@ -1,7 +1,7 @@
 // Offline support.
 // Network first (so updates show up straight away when online),
 // falling back to the saved copy when there is no signal.
-const CACHE = "pt-v7";
+const CACHE = "pt-v8";
 const SHELL = [
   "./",
   "index.html",

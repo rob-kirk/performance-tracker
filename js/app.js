@@ -8,7 +8,7 @@ import {
   isBetterEntry, sameResult, bestEntry, listSummary, readRow, readLoad,
 } from "./results.js";
 
-const APP_VERSION = "0.4.0";
+const APP_VERSION = "0.4.1";
 const app = document.getElementById("app");
 
 // ---------- helpers ----------
@@ -357,18 +357,23 @@ function viewSettings() {
 
 // ---------- import ----------
 
-function parseImport(text) {
+// Import codes are JSON, base64 JSON, or "PT1:" + base64 of gzipped JSON (much shorter to paste).
+async function parseImport(text) {
   const t = text.trim().replace(/[“”]/g, '"').replace(/[‘’]/g, "'");
-  let data;
+  let data = null;
   try {
-    data = JSON.parse(t);
-  } catch {
-    try {
+    if (t.startsWith("PT1:")) {
+      const bytes = Uint8Array.from(atob(t.slice(4).replace(/\s+/g, "")), (c) => c.charCodeAt(0));
+      const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
+      data = JSON.parse(await new Response(stream).text());
+    } else if (t.startsWith("{")) {
+      data = JSON.parse(t);
+    } else {
       const bin = atob(t.replace(/\s+/g, ""));
       data = JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0))));
-    } catch {
-      return null;
     }
+  } catch {
+    return null;
   }
   return data && data.format === "pt-import" && Array.isArray(data.entries) ? data : null;
 }
@@ -386,7 +391,7 @@ function viewImport() {
 
 async function runImport() {
   const status = document.getElementById("import-status");
-  const data = parseImport(document.getElementById("import-text").value);
+  const data = await parseImport(document.getElementById("import-text").value);
   if (!data) {
     status.textContent = "That code isn't valid. Make sure you copied all of it.";
     return;

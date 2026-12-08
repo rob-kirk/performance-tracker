@@ -127,4 +127,5 @@ export const DEFAULT_ITEMS = [
   // Cardio & Endurance
   { id: "central-park-lap", name: "Central Park Cycling Lap", category: "cardio", type: "time", img: "cycling" },
   { id: "run-5k", name: "5 km Run", category: "cardio", type: "time", img: "running" },
+  { id: "run-10k", name: "10 km Run", category: "cardio", type: "time", img: "running" },
 ];
