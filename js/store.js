@@ -7,6 +7,9 @@
 //     value = number. Weight in lb, time in seconds, rounds+reps as rounds*1000+reps,
 //             max reps as a count, distance in m (or km), height in inches.
 //     date  = "YYYY-MM-DD", the day the result happened.
+//     note  = optional text, e.g. the load used on a scaled WOD ("95 lb")
+//     parts = Olympic Total only: { snatch, cj }
+//     date may be null for undated results (imported from the old Keep note).
 //   Entries are only ever added, corrected or removed by the person; PRs are
 //   worked out from them, never stored separately.
 // Google Sheet sync arrives in Stage 5.
@@ -94,9 +97,19 @@ export async function loadEntries() {
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
     if (!profile) return;
     cache = await tx("readonly", (s) => s.index("profile").getAll(profile));
+    await migrate();
     storageOk = true;
   } catch {
     storageOk = false;
+  }
+}
+
+// v0.2 stored benchmark WOD results in slot 0. From v0.3 WODs have Rx (slot 1) and Scaled (slot 2):
+// move any old ones into Rx so nothing is lost.
+async function migrate() {
+  const wodIds = new Set(getItems().filter((i) => i.category === "wods").map((i) => i.id));
+  for (const e of cache.filter((e) => wodIds.has(e.item) && e.slot === 0)) {
+    await updateEntry(e, { slot: 1 });
   }
 }
 
@@ -104,7 +117,7 @@ export function entriesFor(itemId, slot) {
   return cache.filter((e) => e.item === itemId && (slot === undefined || e.slot === slot));
 }
 
-export async function addEntry({ item, slot, value, unit, date }) {
+export async function addEntry({ item, slot, value, unit, date, note = null, parts = null }) {
   const now = new Date().toISOString();
   const entry = {
     id: crypto.randomUUID(),
@@ -113,7 +126,9 @@ export async function addEntry({ item, slot, value, unit, date }) {
     slot,
     value,
     unit: unit || null,
-    date,
+    date: date || null,
+    note: note || null,
+    parts: parts || null,
     createdAt: now,
     updatedAt: now,
   };
@@ -132,4 +147,25 @@ export async function updateEntry(entry, changes) {
 export async function deleteEntry(entry) {
   await tx("readwrite", (s) => s.delete(entry.id));
   cache = cache.filter((e) => e.id !== entry.id);
+}
+
+// Bring in results from an import code (see Settings → Import).
+// Skips anything already saved with the same movement, slot, value and date.
+export async function importEntries(list) {
+  const known = new Set(getItems().map((i) => i.id));
+  let added = 0, skipped = 0;
+  for (const r of list) {
+    if (!known.has(r.item) || !Number.isFinite(r.value) || !Number.isInteger(r.slot)) {
+      skipped++;
+      continue;
+    }
+    const date = r.date || null;
+    if (cache.some((e) => e.item === r.item && e.slot === r.slot && e.value === r.value && (e.date || null) === date)) {
+      skipped++;
+      continue;
+    }
+    await addEntry({ item: r.item, slot: r.slot, value: r.value, unit: r.unit, date, note: r.note, parts: r.parts });
+    added++;
+  }
+  return { added, skipped };
 }

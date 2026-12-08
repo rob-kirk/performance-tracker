@@ -11,7 +11,9 @@ A personal web app (PWA) for Rob and Tawney to track lift rep-maxes, benchmark W
 - Exercise illustrations in `img/moves/` come from the RepDB free tier (repdb.co). Its licence requires the visible credit in Settings: keep it. Do not use the images as input to AI image tools (licence term 5).
 
 ## Data rules
-- Every result is an entry (item, slot, value, date); slot = rep count for lifts, 0 otherwise. PRs are derived from history, never stored.
+- Every result is an entry (item, slot, value, date, note, parts); slot = rep count for lifts, 1 = Rx / 2 = Scaled for benchmark WODs, 0 otherwise. `date` can be null (undated Keep baseline). PRs are derived from history, never stored.
+- Olympic Total is one session: `parts = {snatch, cj}`, value = the total. Never derive it from separate snatch / C&J maxes.
+- Rob's results never go in this repo (it is public). Bring data in with Settings → Import (paste code, format `pt-import`).
 - Saving rules (`saveRow` in `app.js`): better value = new dated entry (history kept); same-day edit = overwrite; worse value on a later day = confirmed correction; empty = confirmed removal.
 - Profiles are fully separate: Rob and Tawney never see each other's data.
 - Defaults: weight in lb (kg allowed per entry), run/cycle distances in km.

@@ -1,14 +1,14 @@
 import { CATEGORIES, STILL } from "./catalog.js";
 import {
   PROFILES, getProfile, setProfile, getItems, getItem,
-  loadEntries, entriesFor, addEntry, updateEntry, deleteEntry, storageOk,
+  loadEntries, entriesFor, addEntry, updateEntry, deleteEntry, importEntries, storageOk,
 } from "./store.js";
 import {
-  LIFT_REPS, todayISO, formatDate, formatValue, formatTime, splitRounds,
+  LIFT_REPS, RX, SCALED, isWod, todayISO, formatDate, formatValue, formatTime, splitRounds,
   isBetter, bestEntry, listSummary, readRow,
 } from "./results.js";
 
-const APP_VERSION = "0.2.0";
+const APP_VERSION = "0.3.0";
 const app = document.getElementById("app");
 
 // ---------- helpers ----------
@@ -115,10 +115,15 @@ function viewHome() {
 }
 
 function slotsFor(item) {
-  return item.type === "weight_reps" ? LIFT_REPS : [0];
+  if (isWod(item)) return [RX, SCALED];
+  if (item.type !== "weight_reps") return [0];
+  // 1RM–15RM, plus any higher rep maxes that have been saved (e.g. a 20RM)
+  const saved = entriesFor(item.id).map((e) => e.slot);
+  return [...new Set([...LIFT_REPS, ...saved])].filter((n) => n > 0).sort((a, b) => a - b);
 }
 
 function slotLabel(item, slot) {
+  if (isWod(item)) return slot === RX ? "Rx" : "Scaled";
   switch (item.type) {
     case "weight_reps": return `${slot}RM`;
     case "max_reps": return "Max reps";
@@ -126,31 +131,38 @@ function slotLabel(item, slot) {
     case "rounds_reps": return "Best score";
     case "distance": return "Best distance";
     case "height": return "Best height";
+    case "oly_total": return "Total";
     default: return "Best";
   }
 }
 
-function field(name, value, { mode = "decimal", placeholder = "", cls = "" } = {}) {
+function field(name, value, { mode = "decimal", placeholder = "", cls = "", label = name } = {}) {
   return `<input class="field ${cls}" name="${name}" inputmode="${mode}" enterkeyhint="done"
-    autocomplete="off" value="${esc(value)}" placeholder="${esc(placeholder)}" aria-label="${esc(name)}">`;
+    autocomplete="off" value="${esc(value)}" placeholder="${esc(placeholder)}" aria-label="${esc(label)}">`;
 }
 
 function rowFields(item, best) {
   const v = best ? best.value : null;
   switch (item.type) {
     case "weight_reps":
-      return `${field("value", v ?? "")}<span class="unit">lb</span>`;
+      return `${field("value", v ?? "", { label: "Weight" })}<span class="unit">lb</span>`;
     case "max_reps":
-      return `${field("value", v ?? "", { mode: "numeric" })}<span class="unit">reps</span>`;
+      return `${field("value", v ?? "", { mode: "numeric", label: "Reps" })}<span class="unit">reps</span>`;
     case "time": {
       const t = v === null ? null : formatTime(v).split(":");
-      const min = t ? String(Number(t.length === 3 ? Number(t[0]) * 60 + Number(t[1]) : t[0])) : "";
+      const min = t ? String(t.length === 3 ? Number(t[0]) * 60 + Number(t[1]) : Number(t[0])) : "";
       const sec = t ? t[t.length - 1] : "";
-      return `${field("min", min, { mode: "numeric", placeholder: "min", cls: "short" })}<span class="unit">:</span>${field("sec", sec, { mode: "numeric", placeholder: "sec", cls: "short" })}`;
+      return `${field("min", min, { mode: "numeric", placeholder: "min", cls: "short", label: "Minutes" })}<span class="unit">:</span>${field("sec", sec, { mode: "numeric", placeholder: "sec", cls: "short", label: "Seconds" })}`;
     }
     case "rounds_reps": {
       const r = v === null ? null : splitRounds(v);
-      return `${field("rounds", r ? r.rounds : "", { mode: "numeric", placeholder: "rds", cls: "short" })}<span class="unit">+</span>${field("reps", r ? r.reps : "", { mode: "numeric", placeholder: "reps", cls: "short" })}`;
+      return `${field("rounds", r ? r.rounds : "", { mode: "numeric", placeholder: "rds", cls: "short", label: "Rounds" })}<span class="unit">+</span>${field("reps", r ? r.reps : "", { mode: "numeric", placeholder: "reps", cls: "short", label: "Extra reps" })}`;
+    }
+    case "oly_total": {
+      const p = (best && best.parts) || {};
+      return `<label class="mini"><span>Snatch</span>${field("snatch", p.snatch ?? "", { cls: "short", label: "Snatch" })}</label>
+        <span class="unit plus">+</span>
+        <label class="mini"><span>C&amp;J</span>${field("cj", p.cj ?? "", { cls: "short", label: "Clean and jerk" })}</label>`;
     }
     default:
       return `${field("value", v ?? "")}<span class="unit">${esc(item.unit || "")}</span>`;
@@ -159,13 +171,21 @@ function rowFields(item, best) {
 
 function resultRow(item, slot) {
   const best = bestEntry(item, entriesFor(item.id, slot));
+  const total = item.type === "oly_total" && best ? ` · ${formatValue(item, best.value)}` : "";
+  const note = isWod(item)
+    ? `<input class="note" name="note" type="text" enterkeyhint="done" autocomplete="off"
+        value="${esc((best && best.note) || "")}" placeholder="${slot === SCALED ? "Load / scaling, e.g. 95 lb" : "Notes"}" aria-label="Notes">`
+    : "";
   return `
-    <li class="result-row" data-slot="${slot}">
-      <div class="result-label">
-        <span>${esc(slotLabel(item, slot))}</span>
-        <span class="result-date">${best ? esc(formatDate(best.date)) : ""}</span>
+    <li class="result-row${note ? " has-note" : ""}" data-slot="${slot}">
+      <div class="result-top">
+        <div class="result-label">
+          <span>${esc(slotLabel(item, slot))}${esc(total)}</span>
+          <span class="result-date">${best ? esc(formatDate(best.date)) : ""}</span>
+        </div>
+        <div class="result-fields">${rowFields(item, best)}</div>
       </div>
-      <div class="result-fields">${rowFields(item, best)}</div>
+      ${note}
     </li>`;
 }
 
@@ -206,46 +226,60 @@ function toast(msg) {
 async function saveRow(item, slot, row) {
   const fields = Object.fromEntries([...row.querySelectorAll("input")].map((i) => [i.name, i.value]));
   const value = readRow(item, fields);
+  const note = (fields.note || "").trim() || null;
+  const parts = item.type === "oly_total" && !Number.isNaN(value) && value !== null
+    ? { snatch: Number(String(fields.snatch).replace(",", ".")), cj: Number(String(fields.cj).replace(",", ".")) }
+    : null;
   const entries = entriesFor(item.id, slot);
   const best = bestEntry(item, entries);
   const label = slotLabel(item, slot);
   const today = todayISO();
+  const when = (e) => (e.date ? ` (set ${formatDate(e.date)})` : "");
   const refresh = () => {
     if (row.isConnected) row.outerHTML = resultRow(item, slot);
   };
 
   if (Number.isNaN(value)) {
-    toast("That doesn't look like a valid number");
+    toast(item.type === "oly_total" ? "Enter both the snatch and the clean & jerk" : "That doesn't look like a valid number");
     return refresh();
   }
   if (value === null) {
-    if (!best) return;
+    if (!best) return refresh();
     if (best.date === today || confirm(`Remove your ${label} of ${formatValue(item, best.value)}?`)) {
       await deleteEntry(best);
       toast(`${label} removed`);
     }
     return refresh();
   }
-  if (best && value === best.value) return refresh();
+
+  const sameParts = !parts || (best && best.parts && best.parts.snatch === parts.snatch && best.parts.cj === parts.cj);
+  if (best && value === best.value && sameParts) {
+    // Same result: only the note may have changed.
+    if ((best.note || null) !== note) {
+      await updateEntry(best, { note });
+      toast("Note saved");
+    }
+    return refresh();
+  }
 
   if (!best) {
-    await addEntry({ item: item.id, slot, value, unit: item.unit || (item.type === "weight_reps" ? "lb" : null), date: today });
+    await addEntry({ item: item.id, slot, value, unit: item.unit || (item.type === "weight_reps" ? "lb" : null), date: today, note, parts });
     toast(`${label} saved`);
   } else if (best.date === today) {
     // Same day: treat it as fixing what was just typed.
-    await updateEntry(best, { value });
+    await updateEntry(best, { value, note, parts });
     toast(`${label} updated`);
-  } else if (isBetter(item, value, best.value)) {
-    await addEntry({ item: item.id, slot, value, unit: best.unit, date: today });
-    toast(`New ${label} PR!`);
+  } else if (isBetter(item, value, best.value) || (value === best.value && !sameParts)) {
+    await addEntry({ item: item.id, slot, value, unit: best.unit, date: today, note, parts });
+    toast(value === best.value ? `${label} saved` : `New ${label} PR!`);
   } else if (
     confirm(
-      `Your ${label} is ${formatValue(item, best.value)} (set ${formatDate(best.date)}).\n\n` +
+      `Your ${label} is ${formatValue(item, best.value)}${when(best)}.\n\n` +
         `Change it to ${formatValue(item, value)}? Only do this to fix a mistake.`
     )
   ) {
     for (const e of entries) if (e !== best && isBetter(item, e.value, value)) await deleteEntry(e);
-    await updateEntry(best, { value });
+    await updateEntry(best, { value, note, parts });
     toast(`${label} corrected`);
   }
   refresh();
@@ -265,7 +299,7 @@ app.addEventListener("focusout", (e) => {
 });
 
 app.addEventListener("keydown", (e) => {
-  if (e.key === "Enter" && e.target.matches(".field")) e.target.blur();
+  if (e.key === "Enter" && e.target.matches(".field, .note")) e.target.blur();
 });
 
 function viewSettings() {
@@ -278,6 +312,10 @@ function viewSettings() {
         <li class="row static"><span>Profile</span><span class="row-meta">${esc(profile)}</span></li>
         <li><button class="row danger-text" data-action="change-profile">Change profile…</button></li>
       </ul>
+      <h2 class="section-title">Data</h2>
+      <ul class="list">
+        <li><a class="row" href="#/import"><span>Import results</span><span class="chev">›</span></a></li>
+      </ul>
       <h2 class="section-title">About</h2>
       <ul class="list">
         <li class="row static"><span>Version</span><span class="row-meta">${esc(APP_VERSION)}</span></li>
@@ -285,6 +323,51 @@ function viewSettings() {
         <li><a class="row" href="https://repdb.co" target="_blank" rel="noopener"><span>Exercise illustrations by RepDB (repdb.co)</span><span class="chev">›</span></a></li>
       </ul>
     </main>`;
+}
+
+// ---------- import ----------
+
+function parseImport(text) {
+  const t = text.trim().replace(/[“”]/g, '"').replace(/[‘’]/g, "'");
+  let data;
+  try {
+    data = JSON.parse(t);
+  } catch {
+    try {
+      const bin = atob(t.replace(/\s+/g, ""));
+      data = JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0))));
+    } catch {
+      return null;
+    }
+  }
+  return data && data.format === "pt-import" && Array.isArray(data.entries) ? data : null;
+}
+
+function viewImport() {
+  app.innerHTML = `
+    ${header({ title: "Import results", back: true })}
+    <main class="content">
+      <p class="muted small">Paste an import code from Claude below. Results you already have are skipped, so importing twice is safe.</p>
+      <textarea id="import-text" class="import-box" placeholder="Paste import code here" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
+      <div id="import-status" class="small"></div>
+      <button class="btn primary wide" data-action="run-import">Import</button>
+    </main>`;
+}
+
+async function runImport() {
+  const status = document.getElementById("import-status");
+  const data = parseImport(document.getElementById("import-text").value);
+  if (!data) {
+    status.textContent = "That code isn't valid. Make sure you copied all of it.";
+    return;
+  }
+  const profile = getProfile();
+  if (data.profile && data.profile !== profile && !confirm(`This code is for ${data.profile}, but this phone is set to ${profile}. Import anyway?`)) return;
+  const movements = new Set(data.entries.map((e) => e.item)).size;
+  if (!confirm(`Import ${data.entries.length} results across ${movements} movements into ${profile}'s records?`)) return;
+  const { added, skipped } = await importEntries(data.entries);
+  toast(`Imported ${added} results`);
+  status.textContent = `Imported ${added}.${skipped ? ` Skipped ${skipped} (already saved or not recognised).` : ""}`;
 }
 
 // ---------- routing ----------
@@ -299,6 +382,7 @@ function render() {
   const [, page, arg] = hash.split("/");
   if (page === "item" && arg) return viewItem(decodeURIComponent(arg));
   if (page === "settings") return viewSettings();
+  if (page === "import") return viewImport();
   return viewHome();
 }
 
@@ -309,6 +393,8 @@ app.addEventListener("click", (e) => {
   if (action === "back") {
     if (history.length > 1) history.back();
     else location.hash = "#/";
+  } else if (action === "run-import") {
+    pending = pending.then(runImport).catch(() => toast("Import failed. Nothing was changed."));
   } else if (action === "pick-profile") {
     setProfile(el.dataset.name);
     location.hash = "#/";

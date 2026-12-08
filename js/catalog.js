@@ -6,9 +6,13 @@
 //   rounds_reps  – AMRAP score, rounds + extra reps (higher is better)
 //   distance     – longest distance (higher is better)
 //   height       – highest height (higher is better)
+//   oly_total    – snatch + clean & jerk in one session; the total is the record
+//
+// Benchmark WODs keep two records: slot 1 = Rx, slot 2 = Scaled (with a note such as "95 lb").
 
 export const CATEGORIES = [
   { id: "lifts", name: "Lifts" },
+  { id: "oly", name: "Olympic Weightlifting" },
   { id: "bodyweight", name: "Bodyweight" },
   { id: "wods", name: "Benchmark WODs" },
   { id: "jumps", name: "Jumps & Athletic" },
@@ -23,6 +27,7 @@ export const RESULT_TYPES = {
   rounds_reps: { label: "Rounds + reps", better: "higher" },
   distance: { label: "Distance", better: "higher" },
   height: { label: "Height", better: "higher" },
+  oly_total: { label: "Total", better: "higher" },
 };
 
 // Exercise illustrations: img/moves/<img>-start.webp and <img>-peak.webp
@@ -92,6 +97,9 @@ export const DEFAULT_ITEMS = [
   lift("thruster", "Thruster"),
   lift("bench-press", "Bench Press"),
   lift("weighted-pull-up", "Weighted Strict Pull-up"),
+
+  // Olympic Weightlifting
+  { id: "oly-total", name: "Olympic Total", category: "oly", type: "oly_total", unit: "lb", img: "snatch" },
 
   // Bodyweight
   { id: "strict-pull-up", name: "Strict Pull-up", category: "bodyweight", type: "max_reps", img: "pull-up" },

@@ -115,3 +115,24 @@ a.row:active, button.row:active { background: var(--line); }
   transition: opacity .2s, transform .2s;
 }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* Rows with a notes line (benchmark WODs) and the Olympic Total row */
+.result-row { flex-direction: column; align-items: stretch; }
+.result-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.note {
+  margin-top: 8px; width: 100%; height: 38px; padding: 0 10px; font: inherit; font-size: 16px;
+  color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 9px;
+  -webkit-appearance: none; appearance: none;
+}
+.note:focus { outline: none; border-color: var(--accent); }
+.note::placeholder { color: var(--muted); opacity: .6; }
+.mini { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 11px; color: var(--muted); }
+.unit.plus { min-width: 0; align-self: flex-end; padding-bottom: 10px; }
+
+/* Import */
+.import-box {
+  width: 100%; min-height: 160px; margin: 8px 0; padding: 10px; font: 14px/1.4 ui-monospace, Menlo, monospace;
+  color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+}
+.btn.wide { width: 100%; margin-top: 12px; }
+#import-status { margin-top: 4px; color: var(--muted); }

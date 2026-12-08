@@ -2,7 +2,11 @@
 
 import { RESULT_TYPES } from "./catalog.js";
 
-export const LIFT_REPS = Array.from({ length: 15 }, (_, i) => i + 1); // 1RM … 15RM
+export const LIFT_REPS = Array.from({ length: 15 }, (_, i) => i + 1); // 1RM … 15RM (more appear if saved)
+export const RX = 1;
+export const SCALED = 2;
+
+export const isWod = (item) => item.category === "wods";
 
 export function todayISO() {
   const d = new Date();
@@ -11,7 +15,7 @@ export function todayISO() {
 }
 
 export function formatDate(iso) {
-  if (!iso) return "";
+  if (!iso) return ""; // undated (e.g. imported from the old Keep note)
   const [y, m, d] = iso.split("-").map(Number);
   return new Date(y, m - 1, d).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 }
@@ -57,15 +61,31 @@ export function formatValue(item, value) {
       return `${trimNum(value)} ${item.unit || "m"}`;
     case "height":
       return `${trimNum(value)} ${item.unit || "in"}`;
+    case "oly_total":
+      return `${trimNum(value)} lb`;
     default:
       return trimNum(value);
   }
 }
 
-// What goes on the right of the home list. Lifts show the 1RM.
+// What goes on the right of the home list. Lifts show the 1RM; WODs show Rx, or Scaled if there's no Rx.
 export function listSummary(item, entriesFor) {
-  const slot = item.type === "weight_reps" ? 1 : 0;
-  const best = bestEntry(item, entriesFor(item.id, slot));
+  if (isWod(item)) {
+    const rx = bestEntry(item, entriesFor(item.id, RX));
+    if (rx) return formatValue(item, rx.value);
+    const sc = bestEntry(item, entriesFor(item.id, SCALED));
+    return sc ? `${formatValue(item, sc.value)} sc` : "";
+  }
+  if (item.type === "weight_reps") {
+    const one = bestEntry(item, entriesFor(item.id, 1));
+    if (one) return formatValue(item, one.value);
+    // No 1RM yet: show the lowest rep max there is, e.g. "235 lb · 5RM".
+    const slots = [...new Set(entriesFor(item.id).map((e) => e.slot))].sort((a, b) => a - b);
+    if (!slots.length) return "";
+    const b = bestEntry(item, entriesFor(item.id, slots[0]));
+    return `${formatValue(item, b.value)} · ${slots[0]}RM`;
+  }
+  const best = bestEntry(item, entriesFor(item.id, 0));
   return best ? formatValue(item, best.value) : "";
 }
 
@@ -91,6 +111,12 @@ export function readRow(item, fields) {
       if (r === null && x === null) return null;
       if (Number.isNaN(r) || Number.isNaN(x) || (x ?? 0) >= 1000) return NaN;
       return Math.floor(r ?? 0) * 1000 + Math.floor(x ?? 0);
+    }
+    case "oly_total": {
+      const a = num(fields.snatch), b = num(fields.cj);
+      if (a === null && b === null) return null;
+      if (!a || !b || Number.isNaN(a) || Number.isNaN(b)) return NaN; // need both lifts
+      return a + b;
     }
     case "max_reps": {
       const n = num(fields.value);
