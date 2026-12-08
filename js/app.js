@@ -1,7 +1,7 @@
-import { CATEGORIES, RESULT_TYPES } from "./catalog.js";
+import { CATEGORIES, RESULT_TYPES, STILL } from "./catalog.js";
 import { PROFILES, getProfile, setProfile, getItems, getItem } from "./store.js";
 
-const APP_VERSION = "0.1.2 (Stage 1)";
+const APP_VERSION = "0.1.3 (Stage 1)";
 const app = document.getElementById("app");
 
 // ---------- helpers ----------
@@ -12,6 +12,24 @@ function esc(s) {
 
 function isStandalone() {
   return window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+}
+
+const STOPWATCH = `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 13.5 15 10M10 3h4M12 3v3"/></svg>`;
+
+function thumb(item) {
+  if (!item.img) return `<span class="thumb thumb-glyph" aria-hidden="true">${STOPWATCH}</span>`;
+  return `<span class="thumb" aria-hidden="true"><img src="img/moves/${esc(item.img)}-peak.webp" alt="" loading="lazy" width="44" height="44"></span>`;
+}
+
+function hero(item) {
+  if (!item.img) return "";
+  const base = `img/moves/${esc(item.img)}`;
+  if (STILL.has(item.img)) {
+    return `<div class="hero"><img src="${base}-peak.webp" alt="${esc(item.name)} illustration"></div>`;
+  }
+  return `<div class="hero animated" role="img" aria-label="${esc(item.name)} illustration">
+      <img src="${base}-start.webp" alt=""><img class="frame-peak" src="${base}-peak.webp" alt="">
+    </div>`;
 }
 
 function header({ title, back = false, right = "" }) {
@@ -53,7 +71,7 @@ function homeSections(query) {
             .map(
               (i) => `
             <li><a class="row" href="#/item/${esc(i.id)}">
-              <span>${esc(i.name)}</span>
+              <span class="row-main">${thumb(i)}<span>${esc(i.name)}</span></span>
               <span class="row-meta">${esc(RESULT_TYPES[i.type].label)} <span class="chev">›</span></span>
             </a></li>`
             )
@@ -97,6 +115,7 @@ function viewItem(id) {
   app.innerHTML = `
     ${header({ title: item.name, back: true })}
     <main class="content">
+      ${hero(item)}
       <ul class="list">
         <li class="row static"><span>Category</span><span class="row-meta">${esc(cat ? cat.name : "")}</span></li>
         <li class="row static"><span>Result type</span><span class="row-meta">${esc(type.label)}</span></li>
@@ -123,6 +142,7 @@ function viewSettings() {
       <ul class="list">
         <li class="row static"><span>Version</span><span class="row-meta">${esc(APP_VERSION)}</span></li>
         <li class="row static"><span>Installed on Home Screen</span><span class="row-meta">${isStandalone() ? "Yes" : "No"}</span></li>
+        <li><a class="row" href="https://repdb.co" target="_blank" rel="noopener"><span>Exercise illustrations by RepDB (repdb.co)</span><span class="chev">›</span></a></li>
       </ul>
     </main>`;
 }

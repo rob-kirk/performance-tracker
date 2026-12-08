@@ -76,3 +76,14 @@ a.row:active, button.row:active { background: var(--line); }
 .muted { color: var(--muted); }
 .small { font-size: 14px; }
 .center-text { text-align: center; }
+
+/* Exercise illustrations */
+.row-main { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.thumb { width: 44px; height: 44px; border-radius: 10px; flex: none; overflow: hidden; background: #dcebf7; }
+.thumb img { width: 100%; height: 100%; display: block; transform: scale(1.45); transform-origin: 50% 58%; }
+.thumb-glyph { display: inline-flex; align-items: center; justify-content: center; background: color-mix(in srgb, var(--accent) 18%, var(--card)); color: var(--accent); }
+.hero { position: relative; width: 100%; max-width: 320px; aspect-ratio: 1; margin: 4px auto 16px; border-radius: 18px; overflow: hidden; background: #dcebf7; }
+.hero img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.hero.animated .frame-peak { animation: move-flip 1.8s ease-in-out infinite; }
+@keyframes move-flip { 0%, 35% { opacity: 0; } 50%, 85% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .hero.animated .frame-peak { animation: none; opacity: 1; } }

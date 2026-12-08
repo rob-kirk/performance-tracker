@@ -25,8 +25,48 @@ export const RESULT_TYPES = {
   height: { label: "Height", better: "higher" },
 };
 
-const lift = (id, name) => ({ id, name, category: "lifts", type: "weight_reps", unit: "lb" });
-const wod = (id, name, type) => ({ id, name, category: "wods", type });
+// Exercise illustrations: img/moves/<img>-start.webp and <img>-peak.webp
+// (from the RepDB free tier, repdb.co — credit shown in Settings).
+// Items without a start frame (STILL) show one picture with no animation.
+const IMG = {
+  "deadlift": "deadlift",
+  "sumo-deadlift": "sumo-deadlift",
+  "back-squat": "squat",
+  "front-squat": "front-squat",
+  "overhead-squat": "overhead-squat",
+  "clean": "clean",
+  "power-clean": "clean",
+  "hang-clean": "hang-clean",
+  "hang-clean-jerk": "clean-and-jerk",
+  "clean-jerk": "clean-and-jerk",
+  "split-jerk": "split-jerk",
+  "push-jerk": "push-jerk",
+  "snatch": "snatch",
+  "power-snatch": "snatch",
+  "hang-snatch": "hang-snatch",
+  "hang-power-snatch": "hang-snatch",
+  "snatch-balance": "overhead-squat",
+  "push-press": "push-press",
+  "strict-press": "ohp",
+  "thruster": "thruster",
+  "bench-press": "bench-press",
+  "weighted-pull-up": "weighted-pull-up",
+  "fran": "thruster",
+  "grace": "clean-and-jerk",
+  "isabel": "snatch",
+  "diane": "deadlift",
+  "randy": "snatch",
+  "dt": "deadlift",
+  "kelly": "box-jump",
+  "cindy": "pull-up",
+  "mary": "pull-up",
+  "macho-man": "clean",
+  "nicole": "pull-up",
+};
+export const STILL = new Set(["running", "cycling"]);
+
+const lift = (id, name) => ({ id, name, category: "lifts", type: "weight_reps", unit: "lb", img: IMG[id] });
+const wod = (id, name, type) => ({ id, name, category: "wods", type, img: IMG[id] });
 
 export const DEFAULT_ITEMS = [
   // Lifts
@@ -54,8 +94,8 @@ export const DEFAULT_ITEMS = [
   lift("weighted-pull-up", "Weighted Strict Pull-up"),
 
   // Bodyweight
-  { id: "strict-pull-up", name: "Strict Pull-up", category: "bodyweight", type: "max_reps" },
-  { id: "strict-chin-up", name: "Strict Chin-up", category: "bodyweight", type: "max_reps" },
+  { id: "strict-pull-up", name: "Strict Pull-up", category: "bodyweight", type: "max_reps", img: "pull-up" },
+  { id: "strict-chin-up", name: "Strict Chin-up", category: "bodyweight", type: "max_reps", img: "chin-ups" },
 
   // Benchmark WODs
   wod("fran", "Fran", "time"),
@@ -73,11 +113,11 @@ export const DEFAULT_ITEMS = [
   wod("nicole", "Nicole", "max_reps"),
 
   // Jumps & Athletic
-  { id: "broad-jump", name: "Broad Jump", category: "jumps", type: "distance", unit: "m" },
-  { id: "box-jump", name: "Box Jump", category: "jumps", type: "height", unit: "in" },
-  { id: "vertical-jump", name: "Vertical Jump", category: "jumps", type: "height", unit: "in" },
+  { id: "broad-jump", name: "Broad Jump", category: "jumps", type: "distance", unit: "m", img: "jump-squat" },
+  { id: "box-jump", name: "Box Jump", category: "jumps", type: "height", unit: "in", img: "box-jump" },
+  { id: "vertical-jump", name: "Vertical Jump", category: "jumps", type: "height", unit: "in", img: "jump-squat" },
 
   // Cardio & Endurance
-  { id: "central-park-lap", name: "Central Park Cycling Lap", category: "cardio", type: "time" },
-  { id: "run-5k", name: "5 km Run", category: "cardio", type: "time" },
+  { id: "central-park-lap", name: "Central Park Cycling Lap", category: "cardio", type: "time", img: "cycling" },
+  { id: "run-5k", name: "5 km Run", category: "cardio", type: "time", img: "running" },
 ];

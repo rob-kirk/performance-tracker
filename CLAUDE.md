@@ -8,6 +8,7 @@ A personal web app (PWA) for Rob and Tawney to track lift rep-maxes, benchmark W
 - `sw.js` = offline support (network first, cache fallback). When adding a new file the app needs offline, add it to `SHELL` in `sw.js` and bump `CACHE`.
 - `.nojekyll` must stay so GitHub Pages serves files untouched.
 - App icon source is `icons/icon.svg` (barbell, chosen by Rob); the PNGs are exported from it.
+- Exercise illustrations in `img/moves/` come from the RepDB free tier (repdb.co). Its licence requires the visible credit in Settings: keep it. Do not use the images as input to AI image tools (licence term 5).
 
 ## Data rules
 - Every result is an entry (item, value, date, notes); PRs are derived from history, never stored.
