@@ -1,0 +1,22 @@
+# Performance Tracker — notes for Claude
+
+A personal web app (PWA) for Rob and Tawney to track lift rep-maxes, benchmark WOD times, jumps and cardio PRs on their iPhones. Rob is new to coding: explain changes in plain language and keep each step small.
+
+## Stack
+- Plain HTML, CSS and JavaScript modules. **No build step, no npm dependencies.** Files are served as-is by GitHub Pages from the `main` branch root.
+- `index.html` → `js/app.js` (views + routing via `#/...` hash), `js/catalog.js` (categories, result types, starter items), `js/store.js` (on-phone storage).
+- `sw.js` = offline support (network first, cache fallback). When adding a new file the app needs offline, add it to `SHELL` in `sw.js` and bump `CACHE`.
+- `.nojekyll` must stay so GitHub Pages serves files untouched.
+
+## Data rules
+- Every result is an entry (item, value, date, notes); PRs are derived from history, never stored.
+- Profiles are fully separate: Rob and Tawney never see each other's data.
+- Defaults: weight in lb (kg allowed per entry), run/cycle distances in km.
+- Storage: on-phone first (IndexedDB from Stage 2); Google Sheet in Rob's Drive via Apps Script from Stage 5.
+- Never ship a change that could wipe or orphan saved data. Changing the data format needs a migration and a backup first.
+
+## Working rules
+- One feature per change. After each push, Rob tests on his iPhone.
+- Bump `APP_VERSION` in `js/app.js` and `CACHE` in `sw.js` on every release.
+- Must work on iPhone Safari as a Home Screen app: 44 pt touch targets, safe-area insets, light and dark mode.
+- Escape any user-entered text before putting it in HTML (`esc()` in `app.js`).
