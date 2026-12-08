@@ -18,7 +18,7 @@ A personal web app (PWA) for Rob and Tawney to track lift rep-maxes, benchmark W
 - Saving rules (`saveRow` in `app.js`): better value = new dated entry (history kept); same-day edit = overwrite; worse value on a later day = confirmed correction; empty = confirmed removal.
 - Profiles are fully separate: Rob and Tawney never see each other's data.
 - Defaults: weight in lb (kg allowed per entry), run/cycle distances in km.
-- Storage: on-phone first (IndexedDB from Stage 2); Google Sheet in Rob's Drive via Apps Script from Stage 5.
+- Storage: on-phone first (IndexedDB). Backup: `js/sync.js` pushes the whole profile to a Google Sheet tab via `apps-script/Code.gs` (Web app, passcode set by the first phone, stored in Script Properties). Never put the URL or passcode in this repo. A push that would shrink a tab by more than half needs confirmation; the previous tab is kept as "<name> (previous)".
 - Never ship a change that could wipe or orphan saved data. Changing the data format needs a migration and a backup first.
 
 ## Working rules

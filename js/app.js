@@ -2,13 +2,18 @@ import { CATEGORIES, STILL } from "./catalog.js";
 import {
   PROFILES, getProfile, setProfile, getItems, getItem,
   loadEntries, entriesFor, addEntry, updateEntry, deleteEntry, importEntries, storageOk,
+  allEntries, restoreEntries, setChangeHook,
 } from "./store.js";
+import {
+  getSync, setSync, syncState, setRowBuilder, onSyncChange, markDirty, scheduleSync,
+  testConnection, pushNow, pullNow, setupCode, parseSetupCode,
+} from "./sync.js";
 import {
   LIFT_REPS, RX, SCALED, isWod, todayISO, formatDate, formatValue, formatEntry, formatTime, splitRounds,
   isBetterEntry, sameResult, bestEntry, listSummary, readRow, readLoad,
 } from "./results.js";
 
-const APP_VERSION = "0.4.2";
+const APP_VERSION = "0.5.0";
 const app = document.getElementById("app");
 
 // ---------- helpers ----------
@@ -342,6 +347,15 @@ function viewSettings() {
         <li class="row static"><span>Profile</span><span class="row-meta">${esc(profile)}</span></li>
         <li><button class="row danger-text" data-action="change-profile">Change profile…</button></li>
       </ul>
+      <h2 class="section-title">Google Sheet backup</h2>
+      <ul class="list">
+        ${getSync()
+          ? `<li class="row static"><span>Status</span><span class="row-meta" id="sync-status">${esc(syncStatusText())}</span></li>
+             <li><button class="row accent-text" data-action="sync-now">Back up now</button></li>
+             <li><a class="row" href="#/backup"><span>Backup settings</span><span class="chev">›</span></a></li>`
+          : `<li><a class="row" href="#/backup"><span>Set up backup</span><span class="chev">›</span></a></li>`}
+      </ul>
+      <p class="muted small sync-detail" id="sync-detail">${esc(syncDetailText())}</p>
       <h2 class="section-title">Data</h2>
       <ul class="list">
         <li><a class="row" href="#/import"><span>Import results</span><span class="chev">›</span></a></li>
@@ -353,6 +367,161 @@ function viewSettings() {
         <li><a class="row" href="https://repdb.co" target="_blank" rel="noopener"><span>Exercise illustrations by RepDB (repdb.co)</span><span class="chev">›</span></a></li>
       </ul>
     </main>`;
+}
+
+// ---------- Google Sheet backup ----------
+
+function sheetRows() {
+  const order = new Map(getItems().map((i, n) => [i.id, n]));
+  const catName = new Map(CATEGORIES.map((c) => [c.id, c.name]));
+  const entries = allEntries().sort(
+    (a, b) => (order.get(a.item) ?? 999) - (order.get(b.item) ?? 999) || a.slot - b.slot || String(a.date || "").localeCompare(String(b.date || ""))
+  );
+  const bests = new Set();
+  for (const key of new Set(entries.map((e) => `${e.item}|${e.slot}`))) {
+    const [id, slot] = key.split("|");
+    const item = getItem(id);
+    const b = item && bestEntry(item, entriesFor(id, Number(slot)));
+    if (b) bests.add(b.id);
+  }
+  const rows = [["Movement", "Category", "Record", "Result", "Date", "Current best", "Load (lb)", "Time-capped", "Snatch", "C&J", "Note", "Updated", "id", "data"]];
+  for (const e of entries) {
+    const item = getItem(e.item);
+    if (!item) continue;
+    rows.push([
+      item.name, catName.get(item.category) || "", slotLabel(item, e.slot), formatEntry(item, e), e.date || "",
+      bests.has(e.id) ? "Yes" : "", e.load || "", e.capped ? "Yes" : "", (e.parts && e.parts.snatch) || "", (e.parts && e.parts.cj) || "",
+      e.note || "", e.updatedAt || "", e.id, JSON.stringify(e),
+    ]);
+  }
+  return rows;
+}
+
+function syncStatusText() {
+  const st = syncState();
+  if (st.warning) return "Needs your OK";
+  if (st.lastError) return "Last backup failed";
+  if (st.dirty) return "Waiting to back up";
+  if (st.lastOk) {
+    const d = new Date(st.lastOk);
+    const sameDay = d.toDateString() === new Date().toDateString();
+    return `Backed up ${sameDay ? "" : d.toLocaleDateString(undefined, { day: "numeric", month: "short" }) + " "}${d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}`;
+  }
+  return "Not backed up yet";
+}
+
+function syncDetailText() {
+  const st = syncState();
+  if (!getSync()) return "Keeps a copy of your results in a Google Sheet.";
+  return st.warning || st.lastError || "Backs up automatically a few seconds after each change.";
+}
+
+onSyncChange(() => {
+  const a = document.getElementById("sync-status");
+  const b = document.getElementById("sync-detail");
+  if (a) a.textContent = syncStatusText();
+  if (b) b.textContent = syncDetailText();
+});
+
+function viewBackup() {
+  const cfg = getSync();
+  if (!cfg) {
+    app.innerHTML = `
+      ${header({ title: "Set up backup", back: true })}
+      <main class="content">
+        <p class="muted small">Paste the <strong>Web app URL</strong> from your Google Sheet's script and choose a passcode (at least 4 characters). On a second phone, paste the <strong>setup code</strong> instead and leave the passcode empty.</p>
+        <textarea id="sync-url" class="import-box short-box" placeholder="https://script.google.com/macros/s/… or PTSYNC:…" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
+        <input id="sync-code" class="note" type="text" placeholder="Passcode" autocapitalize="off" autocorrect="off" spellcheck="false">
+        <div id="sync-msg" class="small status-msg"></div>
+        <button class="btn primary wide" data-action="sync-connect">Connect</button>
+      </main>`;
+    return;
+  }
+  app.innerHTML = `
+    ${header({ title: "Backup settings", back: true })}
+    <main class="content">
+      <ul class="list">
+        <li class="row static"><span>Status</span><span class="row-meta" id="sync-status">${esc(syncStatusText())}</span></li>
+        <li><button class="row accent-text" data-action="sync-now">Back up now</button></li>
+        <li><button class="row accent-text" data-action="sync-restore">Restore from Google Sheet</button></li>
+        <li><button class="row accent-text" data-action="sync-share">Set up another phone…</button></li>
+        <li><button class="row danger-text" data-action="sync-disconnect">Turn off backup on this phone</button></li>
+      </ul>
+      <p class="muted small sync-detail" id="sync-detail">${esc(syncDetailText())}</p>
+      <div id="sync-msg" class="small status-msg"></div>
+      <textarea id="share-code" class="import-box short-box" readonly hidden></textarea>
+    </main>`;
+}
+
+function syncMsg(text) {
+  const el = document.getElementById("sync-msg");
+  if (el) el.textContent = text;
+}
+
+async function syncConnect() {
+  const raw = document.getElementById("sync-url").value.trim();
+  const fromCode = parseSetupCode(raw);
+  const cfg = fromCode || { url: raw.replace(/\s+/g, ""), code: document.getElementById("sync-code").value.trim() };
+  if (!fromCode && !/^https:\/\/script\.google(usercontent)?\.com\//.test(cfg.url)) return syncMsg("That doesn't look like a Google Apps Script Web app URL. It starts with https://script.google.com/");
+  if (!fromCode && cfg.code.length < 4) return syncMsg("Choose a passcode of at least 4 characters.");
+  syncMsg("Connecting…");
+  let r;
+  try {
+    r = await testConnection(cfg);
+  } catch (e) {
+    return syncMsg(e.message);
+  }
+  setSync(cfg);
+  if (r.existing > 0 && allEntries().length === 0) {
+    if (confirm(`Connected. Your Google Sheet already has ${r.existing} results for ${getProfile()}. Restore them to this phone?`)) {
+      const n = await restoreEntries(await pullNow());
+      toast(`Restored ${n} results`);
+    }
+  } else {
+    await syncBackUp();
+  }
+  location.hash = "#/settings";
+}
+
+async function syncBackUp() {
+  try {
+    let r = await pushNow();
+    if (r.empty) return toast("Nothing to back up yet");
+    if (r.needsConfirm) {
+      if (!confirm(`Your Google Sheet has ${r.existing} results for ${getProfile()}, but this phone only has ${r.incoming}.\n\nReplace the Sheet's copy with this phone's? (The old copy is kept in a "(previous)" tab.)`)) return;
+      r = await pushNow({ force: true });
+    }
+    toast(r.ok ? "Backed up to Google Sheet" : r.error || "Backup failed");
+  } catch (e) {
+    toast("Backup failed");
+    syncMsg(e.message);
+  }
+}
+
+async function syncRestore() {
+  try {
+    syncMsg("Reading your Google Sheet…");
+    const list = await pullNow();
+    const n = await restoreEntries(list);
+    syncMsg(n ? `Restored ${n} results.` : "Nothing to restore: this phone already has everything in the Sheet.");
+    if (n) toast(`Restored ${n} results`);
+  } catch (e) {
+    syncMsg(e.message);
+  }
+}
+
+async function syncShare() {
+  const code = setupCode();
+  const box = document.getElementById("share-code");
+  box.hidden = false;
+  box.value = code;
+  try {
+    await navigator.clipboard.writeText(code);
+    syncMsg("Setup code copied. Send it to the other person; on their phone: Settings → Set up backup → paste it → Connect. It includes your passcode, so only send it to them.");
+  } catch {
+    box.select();
+    syncMsg("Copy this setup code and send it to the other person. It includes your passcode, so only send it to them.");
+  }
 }
 
 // ---------- import ----------
@@ -428,6 +597,7 @@ function render() {
   if (page === "item" && arg) return viewItem(decodeURIComponent(arg));
   if (page === "settings") return viewSettings();
   if (page === "import") return viewImport();
+  if (page === "backup") return viewBackup();
   return viewHome();
 }
 
@@ -438,6 +608,19 @@ app.addEventListener("click", (e) => {
   if (action === "back") {
     if (history.length > 1) history.back();
     else location.hash = "#/";
+  } else if (action === "sync-connect") {
+    pending = pending.then(syncConnect);
+  } else if (action === "sync-now") {
+    pending = pending.then(syncBackUp);
+  } else if (action === "sync-restore") {
+    pending = pending.then(syncRestore);
+  } else if (action === "sync-share") {
+    syncShare();
+  } else if (action === "sync-disconnect") {
+    if (confirm("Turn off Google Sheet backup on this phone? Your results stay on the phone and in the Sheet.")) {
+      setSync(null);
+      location.hash = "#/settings";
+    }
   } else if (action === "run-import") {
     pending = pending.then(runImport).catch(() => toast("Import failed. Nothing was changed."));
   } else if (action === "pick-profile") {
@@ -461,7 +644,13 @@ window.addEventListener("hashchange", () => {
   }, 0);
 });
 
-loadEntries().then(route);
+setRowBuilder(sheetRows);
+setChangeHook(markDirty);
+window.addEventListener("online", () => scheduleSync(1000));
+loadEntries().then(() => {
+  route();
+  scheduleSync(2000); // catch up on anything not yet backed up
+});
 
 // ---------- offline support ----------
 

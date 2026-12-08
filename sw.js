@@ -1,7 +1,7 @@
 // Offline support.
 // Network first (so updates show up straight away when online),
 // falling back to the saved copy when there is no signal.
-const CACHE = "pt-v9";
+const CACHE = "pt-v10";
 const SHELL = [
   "./",
   "index.html",
@@ -10,6 +10,7 @@ const SHELL = [
   "js/catalog.js",
   "js/store.js",
   "js/results.js",
+  "js/sync.js",
   "manifest.webmanifest",
   "icons/icon-180.png",
   "icons/icon-192.png",

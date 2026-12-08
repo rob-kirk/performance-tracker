@@ -63,6 +63,11 @@ const DB_VERSION = 1;
 let db = null;
 let cache = []; // entries for the current profile
 export let storageOk = true;
+let changeHook = () => {}; // set by the app: start a backup after changes
+export function setChangeHook(fn) {
+  changeHook = fn;
+}
+export const allEntries = () => cache.slice();
 
 function openDb() {
   return new Promise((resolve, reject) => {
@@ -142,6 +147,7 @@ export async function addEntry({ item, slot, value, unit, date, note = null, par
   };
   await tx("readwrite", (s) => s.put(entry));
   cache.push(entry);
+  changeHook();
   return entry;
 }
 
@@ -149,12 +155,14 @@ export async function updateEntry(entry, changes) {
   const updated = { ...entry, ...changes, updatedAt: new Date().toISOString() };
   await tx("readwrite", (s) => s.put(updated));
   cache = cache.map((e) => (e.id === entry.id ? updated : e));
+  changeHook();
   return updated;
 }
 
 export async function deleteEntry(entry) {
   await tx("readwrite", (s) => s.delete(entry.id));
   cache = cache.filter((e) => e.id !== entry.id);
+  changeHook();
 }
 
 // Bring in results from an import code (see Settings → Import).
@@ -177,4 +185,21 @@ export async function importEntries(list) {
     added++;
   }
   return { added, skipped };
+}
+
+// Bring back results from the Google Sheet backup. Adds anything this phone doesn't have (matched by id);
+// never deletes or overwrites what's here.
+export async function restoreEntries(list) {
+  const profile = getProfile();
+  const known = new Set(getItems().map((i) => i.id));
+  const have = new Set(cache.map((e) => e.id));
+  let added = 0;
+  for (const e of list) {
+    if (!e || !e.id || have.has(e.id) || e.profile !== profile || !known.has(e.item) || !Number.isFinite(e.value)) continue;
+    await tx("readwrite", (s) => s.put(e));
+    cache.push(e);
+    have.add(e.id);
+    added++;
+  }
+  return added;
 }

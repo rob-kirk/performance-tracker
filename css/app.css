@@ -142,3 +142,9 @@ a.row:active, button.row:active { background: var(--line); }
 .inline-field { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 15px; }
 .toggle { display: flex; align-items: center; gap: 8px; min-height: 44px; color: var(--muted); font-size: 15px; margin-left: auto; }
 .toggle input { width: 22px; height: 22px; accent-color: var(--accent); }
+
+/* Backup */
+.accent-text { color: var(--accent); }
+.sync-detail { margin: 8px 4px 0; }
+.short-box { min-height: 90px; }
+.status-msg { margin-top: 8px; color: var(--muted); }
