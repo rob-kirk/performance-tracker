@@ -1,7 +1,7 @@
 import { CATEGORIES, RESULT_TYPES } from "./catalog.js";
 import { PROFILES, getProfile, setProfile, getItems, getItem } from "./store.js";
 
-const APP_VERSION = "0.1.1 (Stage 1)";
+const APP_VERSION = "0.1.2 (Stage 1)";
 const app = document.getElementById("app");
 
 // ---------- helpers ----------

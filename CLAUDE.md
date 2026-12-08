@@ -7,6 +7,7 @@ A personal web app (PWA) for Rob and Tawney to track lift rep-maxes, benchmark W
 - `index.html` → `js/app.js` (views + routing via `#/...` hash), `js/catalog.js` (categories, result types, starter items), `js/store.js` (on-phone storage).
 - `sw.js` = offline support (network first, cache fallback). When adding a new file the app needs offline, add it to `SHELL` in `sw.js` and bump `CACHE`.
 - `.nojekyll` must stay so GitHub Pages serves files untouched.
+- App icon source is `icons/icon.svg` (barbell, chosen by Rob); the PNGs are exported from it.
 
 ## Data rules
 - Every result is an entry (item, value, date, notes); PRs are derived from history, never stored.

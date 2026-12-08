@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+<defs>
+  <radialGradient id="bg" cx="50%" cy="30%" r="80%">
+    <stop offset="0" stop-color="#18243a"/><stop offset="1" stop-color="#090a0d"/>
+  </radialGradient>
+  <linearGradient id="blue" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#4aa8ff"/><stop offset="1" stop-color="#0a6cff"/>
+  </linearGradient>
+  <linearGradient id="steel" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#f4f7fb"/><stop offset="1" stop-color="#aeb8c6"/>
+  </linearGradient>
+</defs>
+<rect width="1024" height="1024" fill="url(#bg)"/>
+
+<g>
+  <rect x="110" y="490" width="804" height="44" rx="22" fill="url(#steel)"/>
+  <!-- left -->
+  <rect x="362" y="462" width="34" height="100" rx="10" fill="url(#steel)"/>
+  <rect x="276" y="282" width="80" height="460" rx="26" fill="url(#blue)"/>
+  <rect x="216" y="352" width="54" height="320" rx="20" fill="url(#blue)"/>
+  <rect x="174" y="412" width="36" height="200" rx="14" fill="url(#blue)"/>
+  <!-- right -->
+  <rect x="628" y="462" width="34" height="100" rx="10" fill="url(#steel)"/>
+  <rect x="668" y="282" width="80" height="460" rx="26" fill="url(#blue)"/>
+  <rect x="754" y="352" width="54" height="320" rx="20" fill="url(#blue)"/>
+  <rect x="814" y="412" width="36" height="200" rx="14" fill="url(#blue)"/>
+</g>
+</svg>
