@@ -1,7 +1,14 @@
-import { CATEGORIES, RESULT_TYPES, STILL } from "./catalog.js";
-import { PROFILES, getProfile, setProfile, getItems, getItem } from "./store.js";
+import { CATEGORIES, STILL } from "./catalog.js";
+import {
+  PROFILES, getProfile, setProfile, getItems, getItem,
+  loadEntries, entriesFor, addEntry, updateEntry, deleteEntry, storageOk,
+} from "./store.js";
+import {
+  LIFT_REPS, todayISO, formatDate, formatValue, formatTime, splitRounds,
+  isBetter, bestEntry, listSummary, readRow,
+} from "./results.js";
 
-const APP_VERSION = "0.1.3 (Stage 1)";
+const APP_VERSION = "0.2.0";
 const app = document.getElementById("app");
 
 // ---------- helpers ----------
@@ -72,7 +79,7 @@ function homeSections(query) {
               (i) => `
             <li><a class="row" href="#/item/${esc(i.id)}">
               <span class="row-main">${thumb(i)}<span>${esc(i.name)}</span></span>
-              <span class="row-meta">${esc(RESULT_TYPES[i.type].label)} <span class="chev">›</span></span>
+              <span class="row-meta"><span class="best">${esc(listSummary(i, entriesFor))}</span><span class="chev">›</span></span>
             </a></li>`
             )
             .join("")}
@@ -88,11 +95,14 @@ function viewHome() {
   const installTip = isStandalone()
     ? ""
     : `<div class="tip">To install: in Safari tap <strong>Share</strong>, then <strong>Add to Home Screen</strong>.</div>`;
+  const storageTip = storageOk
+    ? ""
+    : `<div class="tip">This phone isn't letting the app save results (private browsing?). Anything you enter will be lost.</div>`;
 
   app.innerHTML = `
     ${header({ title: `${profile}'s PRs`, right: `<a class="link" href="#/settings">Settings</a>` })}
     <main class="content">
-      ${installTip}
+      ${installTip}${storageTip}
       <input id="search" class="search" type="search" placeholder="Search" autocomplete="off" />
       <div id="sections">${homeSections("")}</div>
     </main>`;
@@ -104,29 +114,159 @@ function viewHome() {
   });
 }
 
+function slotsFor(item) {
+  return item.type === "weight_reps" ? LIFT_REPS : [0];
+}
+
+function slotLabel(item, slot) {
+  switch (item.type) {
+    case "weight_reps": return `${slot}RM`;
+    case "max_reps": return "Max reps";
+    case "time": return "Best time";
+    case "rounds_reps": return "Best score";
+    case "distance": return "Best distance";
+    case "height": return "Best height";
+    default: return "Best";
+  }
+}
+
+function field(name, value, { mode = "decimal", placeholder = "", cls = "" } = {}) {
+  return `<input class="field ${cls}" name="${name}" inputmode="${mode}" enterkeyhint="done"
+    autocomplete="off" value="${esc(value)}" placeholder="${esc(placeholder)}" aria-label="${esc(name)}">`;
+}
+
+function rowFields(item, best) {
+  const v = best ? best.value : null;
+  switch (item.type) {
+    case "weight_reps":
+      return `${field("value", v ?? "")}<span class="unit">lb</span>`;
+    case "max_reps":
+      return `${field("value", v ?? "", { mode: "numeric" })}<span class="unit">reps</span>`;
+    case "time": {
+      const t = v === null ? null : formatTime(v).split(":");
+      const min = t ? String(Number(t.length === 3 ? Number(t[0]) * 60 + Number(t[1]) : t[0])) : "";
+      const sec = t ? t[t.length - 1] : "";
+      return `${field("min", min, { mode: "numeric", placeholder: "min", cls: "short" })}<span class="unit">:</span>${field("sec", sec, { mode: "numeric", placeholder: "sec", cls: "short" })}`;
+    }
+    case "rounds_reps": {
+      const r = v === null ? null : splitRounds(v);
+      return `${field("rounds", r ? r.rounds : "", { mode: "numeric", placeholder: "rds", cls: "short" })}<span class="unit">+</span>${field("reps", r ? r.reps : "", { mode: "numeric", placeholder: "reps", cls: "short" })}`;
+    }
+    default:
+      return `${field("value", v ?? "")}<span class="unit">${esc(item.unit || "")}</span>`;
+  }
+}
+
+function resultRow(item, slot) {
+  const best = bestEntry(item, entriesFor(item.id, slot));
+  return `
+    <li class="result-row" data-slot="${slot}">
+      <div class="result-label">
+        <span>${esc(slotLabel(item, slot))}</span>
+        <span class="result-date">${best ? esc(formatDate(best.date)) : ""}</span>
+      </div>
+      <div class="result-fields">${rowFields(item, best)}</div>
+    </li>`;
+}
+
 function viewItem(id) {
   const item = getItem(id);
   if (!item) {
     location.hash = "#/";
     return;
   }
-  const type = RESULT_TYPES[item.type];
-  const cat = CATEGORIES.find((c) => c.id === item.category);
   app.innerHTML = `
     ${header({ title: item.name, back: true })}
     <main class="content">
       ${hero(item)}
-      <ul class="list">
-        <li class="row static"><span>Category</span><span class="row-meta">${esc(cat ? cat.name : "")}</span></li>
-        <li class="row static"><span>Result type</span><span class="row-meta">${esc(type.label)}</span></li>
-        <li class="row static"><span>Better is</span><span class="row-meta">${type.better === "lower" ? "Lower" : "Higher"}</span></li>
+      <ul class="list results" data-item="${esc(item.id)}">
+        ${slotsFor(item).map((slot) => resultRow(item, slot)).join("")}
       </ul>
-      <div class="empty">
-        <p><strong>No results yet.</strong></p>
-        <p class="muted">Logging results arrives in Stage 2.</p>
-      </div>
     </main>`;
 }
+
+// ---------- saving a result ----------
+
+let pending = Promise.resolve(); // saves run one at a time; screens wait for them
+
+function toast(msg) {
+  let t = document.getElementById("toast");
+  if (!t) {
+    t = document.createElement("div");
+    t.id = "toast";
+    t.setAttribute("role", "status");
+    document.body.appendChild(t);
+  }
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => t.classList.remove("show"), 2200);
+}
+
+async function saveRow(item, slot, row) {
+  const fields = Object.fromEntries([...row.querySelectorAll("input")].map((i) => [i.name, i.value]));
+  const value = readRow(item, fields);
+  const entries = entriesFor(item.id, slot);
+  const best = bestEntry(item, entries);
+  const label = slotLabel(item, slot);
+  const today = todayISO();
+  const refresh = () => {
+    if (row.isConnected) row.outerHTML = resultRow(item, slot);
+  };
+
+  if (Number.isNaN(value)) {
+    toast("That doesn't look like a valid number");
+    return refresh();
+  }
+  if (value === null) {
+    if (!best) return;
+    if (best.date === today || confirm(`Remove your ${label} of ${formatValue(item, best.value)}?`)) {
+      await deleteEntry(best);
+      toast(`${label} removed`);
+    }
+    return refresh();
+  }
+  if (best && value === best.value) return refresh();
+
+  if (!best) {
+    await addEntry({ item: item.id, slot, value, unit: item.unit || (item.type === "weight_reps" ? "lb" : null), date: today });
+    toast(`${label} saved`);
+  } else if (best.date === today) {
+    // Same day: treat it as fixing what was just typed.
+    await updateEntry(best, { value });
+    toast(`${label} updated`);
+  } else if (isBetter(item, value, best.value)) {
+    await addEntry({ item: item.id, slot, value, unit: best.unit, date: today });
+    toast(`New ${label} PR!`);
+  } else if (
+    confirm(
+      `Your ${label} is ${formatValue(item, best.value)} (set ${formatDate(best.date)}).\n\n` +
+        `Change it to ${formatValue(item, value)}? Only do this to fix a mistake.`
+    )
+  ) {
+    for (const e of entries) if (e !== best && isBetter(item, e.value, value)) await deleteEntry(e);
+    await updateEntry(best, { value });
+    toast(`${label} corrected`);
+  }
+  refresh();
+}
+
+app.addEventListener("focusout", (e) => {
+  const row = e.target.closest && e.target.closest(".result-row");
+  const list = row && row.closest(".results");
+  if (!row || !list) return;
+  // Only act when focus has left the whole row.
+  setTimeout(() => {
+    if (row.contains(document.activeElement)) return;
+    const item = getItem(list.dataset.item);
+    const slot = Number(row.dataset.slot);
+    pending = pending.then(() => saveRow(item, slot, row)).catch(() => toast("Couldn't save. Try again."));
+  }, 0);
+});
+
+app.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && e.target.matches(".field")) e.target.blur();
+});
 
 function viewSettings() {
   const profile = getProfile();
@@ -150,6 +290,10 @@ function viewSettings() {
 // ---------- routing ----------
 
 function route() {
+  pending.then(render);
+}
+
+function render() {
   if (!getProfile()) return viewProfilePicker();
   const hash = location.hash || "#/";
   const [, page, arg] = hash.split("/");
@@ -168,22 +312,25 @@ app.addEventListener("click", (e) => {
   } else if (action === "pick-profile") {
     setProfile(el.dataset.name);
     location.hash = "#/";
-    route();
+    loadEntries().then(route);
   } else if (action === "change-profile") {
     if (confirm("Change which person this phone belongs to?")) {
       setProfile(null);
       location.hash = "#/";
-      route();
+      loadEntries().then(route);
     }
   }
 });
 
 window.addEventListener("hashchange", () => {
-  route();
-  window.scrollTo(0, 0);
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  setTimeout(() => {
+    route();
+    pending.then(() => window.scrollTo(0, 0));
+  }, 0);
 });
 
-route();
+loadEntries().then(route);
 
 // ---------- offline support ----------
 

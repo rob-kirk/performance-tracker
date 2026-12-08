@@ -1,6 +1,15 @@
 // Where the app keeps things on the phone.
-// Stage 1 only stores which profile this phone belongs to.
-// Results (Stage 2) will live in IndexedDB; Google Sheet sync arrives in Stage 5.
+//
+// - Which profile this phone belongs to: localStorage (tiny).
+// - Results: IndexedDB, the browser's on-phone database. Every result is an
+//   "entry": { id, profile, item, slot, value, unit, date, createdAt, updatedAt }
+//     slot  = rep count for lifts (1 = 1RM, 3 = 3RM ...), 0 for single-result items
+//     value = number. Weight in lb, time in seconds, rounds+reps as rounds*1000+reps,
+//             max reps as a count, distance in m (or km), height in inches.
+//     date  = "YYYY-MM-DD", the day the result happened.
+//   Entries are only ever added, corrected or removed by the person; PRs are
+//   worked out from them, never stored separately.
+// Google Sheet sync arrives in Stage 5.
 
 import { DEFAULT_ITEMS } from "./catalog.js";
 
@@ -20,7 +29,7 @@ function safeSet(key, value) {
     if (value === null) localStorage.removeItem(key);
     else localStorage.setItem(key, value);
   } catch {
-    /* storage unavailable (e.g. private browsing) – app still runs for this visit */
+    /* storage unavailable – app still runs for this visit */
   }
 }
 
@@ -34,10 +43,93 @@ export function setProfile(name) {
 }
 
 export function getItems() {
-  // Custom items per profile come in Stage 3.
+  // Custom items per profile come later.
   return DEFAULT_ITEMS;
 }
 
 export function getItem(id) {
   return getItems().find((i) => i.id === id) || null;
+}
+
+// ---------- results (IndexedDB) ----------
+
+const DB_NAME = "performance-tracker";
+const DB_VERSION = 1;
+let db = null;
+let cache = []; // entries for the current profile
+export let storageOk = true;
+
+function openDb() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    req.onupgradeneeded = () => {
+      const d = req.result;
+      if (!d.objectStoreNames.contains("entries")) {
+        const s = d.createObjectStore("entries", { keyPath: "id" });
+        s.createIndex("profile", "profile");
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+function tx(mode, fn) {
+  return new Promise((resolve, reject) => {
+    const t = db.transaction("entries", mode);
+    const store = t.objectStore("entries");
+    const out = fn(store);
+    t.oncomplete = () => resolve(out && out.result !== undefined ? out.result : undefined);
+    t.onerror = () => reject(t.error);
+    t.onabort = () => reject(t.error);
+  });
+}
+
+// Load the current profile's entries into memory. Call at start-up and after a profile change.
+export async function loadEntries() {
+  cache = [];
+  const profile = getProfile();
+  try {
+    if (!db) db = await openDb();
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+    if (!profile) return;
+    cache = await tx("readonly", (s) => s.index("profile").getAll(profile));
+    storageOk = true;
+  } catch {
+    storageOk = false;
+  }
+}
+
+export function entriesFor(itemId, slot) {
+  return cache.filter((e) => e.item === itemId && (slot === undefined || e.slot === slot));
+}
+
+export async function addEntry({ item, slot, value, unit, date }) {
+  const now = new Date().toISOString();
+  const entry = {
+    id: crypto.randomUUID(),
+    profile: getProfile(),
+    item,
+    slot,
+    value,
+    unit: unit || null,
+    date,
+    createdAt: now,
+    updatedAt: now,
+  };
+  await tx("readwrite", (s) => s.put(entry));
+  cache.push(entry);
+  return entry;
+}
+
+export async function updateEntry(entry, changes) {
+  const updated = { ...entry, ...changes, updatedAt: new Date().toISOString() };
+  await tx("readwrite", (s) => s.put(updated));
+  cache = cache.map((e) => (e.id === entry.id ? updated : e));
+  return updated;
+}
+
+export async function deleteEntry(entry) {
+  await tx("readwrite", (s) => s.delete(entry.id));
+  cache = cache.filter((e) => e.id !== entry.id);
 }
