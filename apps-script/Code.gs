@@ -1,3 +1,6 @@
+/** @OnlyCurrentDoc */
+// ^ Limits Google's permission request to this one Sheet (not all of Rob's spreadsheets).
+
 // Performance Tracker — Google Sheet backup.
 //
 // Setup (once):
