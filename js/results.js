@@ -93,25 +93,34 @@ export function formatEntry(item, e) {
   return formatValue(item, e.value);
 }
 
-// What goes on the right of the home list. Lifts show the 1RM; WODs show Rx, or Scaled if there's no Rx.
-export function listSummary(item, entriesFor) {
+// The headline PR for a movement, used by the home list and the movement page's PR card.
+// Lifts: the 1RM, or the lowest rep max if there's no 1RM. WODs: Rx, or Scaled if there's no Rx.
+// Returns { value, suffix, date, kicker, entry } or null.
+export function listSummaryEntry(item, entriesFor) {
+  const pack = (entry, kicker, suffix = "") => ({ value: formatEntry(item, entry), suffix, date: entry.date || null, kicker, entry });
   if (isWod(item)) {
     const rx = bestEntry(item, entriesFor(item.id, RX));
-    if (rx) return formatEntry(item, rx);
+    if (rx) return pack(rx, "Rx best");
     const sc = bestEntry(item, entriesFor(item.id, SCALED));
-    return sc ? `${formatEntry(item, sc)} sc` : "";
+    return sc ? pack(sc, sc.load ? `Scaled best · ${trimNum(sc.load)} lb` : "Scaled best", " sc") : null;
   }
   if (item.type === "weight_reps") {
     const one = bestEntry(item, entriesFor(item.id, 1));
-    if (one) return formatValue(item, one.value);
-    // No 1RM yet: show the lowest rep max there is, e.g. "235 lb · 5RM".
+    if (one) return pack(one, "Best 1RM");
     const slots = [...new Set(entriesFor(item.id).map((e) => e.slot))].sort((a, b) => a - b);
-    if (!slots.length) return "";
-    const b = bestEntry(item, entriesFor(item.id, slots[0]));
-    return `${formatValue(item, b.value)} · ${slots[0]}RM`;
+    if (!slots.length) return null;
+    return pack(bestEntry(item, entriesFor(item.id, slots[0])), `Best ${slots[0]}RM`, ` · ${slots[0]}RM`);
   }
   const best = bestEntry(item, entriesFor(item.id, 0));
-  return best ? formatValue(item, best.value) : "";
+  if (!best) return null;
+  if (item.type === "oly_total") return pack(best, "Best total");
+  return pack(best, "Personal record");
+}
+
+// What goes on the right of the home list.
+export function listSummary(item, entriesFor) {
+  const s = listSummaryEntry(item, entriesFor);
+  return s ? s.value + s.suffix : "";
 }
 
 const num = (s) => {

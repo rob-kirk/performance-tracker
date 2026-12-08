@@ -22,6 +22,10 @@ A personal web app (PWA) for Rob and Tawney to track lift rep-maxes, benchmark W
 - Storage: on-phone first (IndexedDB). Backup: `js/sync.js` pushes the whole profile to a Google Sheet tab via `apps-script/Code.gs` (Web app, passcode set by the first phone, stored in Script Properties). Never put the URL or passcode in this repo. A push that would shrink a tab by more than half needs confirmation; the previous tab is kept as "<name> (previous)".
 - Never ship a change that could wipe or orphan saved data. Changing the data format needs a migration and a backup first.
 
+## Design (v0.6 "Athletic Scoreboard", from Gemini's review)
+- Dark-first; accent #0A84FF; cards with 1px `--line` borders. Home: category pills (state kept in `homeCat`/`homeQuery`) and PR value with date underneath.
+- Movement page: compact PR card (`heroStat`/`updateHero`, fed by `listSummaryEntry` in results.js) — keep it in sync after every save. Lifts show 1RM + saved rep maxes; empty ones live in `<details class="more-slots">` (also a `.results` list, so saving works the same). WODs render Rx/Scaled as `.wod-cards` with `.badge`. New PRs get `.pr-flash`.
+
 ## Working rules
 - One feature per change. After each push, Rob tests on his iPhone.
 - Bump `APP_VERSION` in `js/app.js` and `CACHE` in `sw.js` on every release.

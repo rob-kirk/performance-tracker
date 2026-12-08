@@ -10,10 +10,10 @@ import {
 } from "./sync.js";
 import {
   LIFT_REPS, RX, SCALED, isWod, todayISO, formatDate, formatValue, formatEntry, formatTime, splitRounds,
-  isBetterEntry, sameResult, bestEntry, listSummary, readRow, readLoad,
+  isBetterEntry, sameResult, bestEntry, listSummary, listSummaryEntry, readRow, readLoad,
 } from "./results.js";
 
-const APP_VERSION = "0.5.2";
+const APP_VERSION = "0.6.0";
 const app = document.getElementById("app");
 
 // ---------- helpers ----------
@@ -34,7 +34,7 @@ function thumb(item) {
 }
 
 function hero(item) {
-  if (!item.img) return "";
+  if (!item.img) return `<div class="hero hero-glyph" aria-hidden="true">${STOPWATCH}</div>`;
   const base = `img/moves/${esc(item.img)}`;
   if (STILL.has(item.img)) {
     return `<div class="hero"><img src="${base}-peak.webp" alt="${esc(item.name)} illustration"></div>`;
@@ -62,15 +62,28 @@ function viewProfilePicker() {
       <h1 class="big">Performance Tracker</h1>
       <p class="muted">Whose phone is this?</p>
       <div class="stack">
-        ${PROFILES.map((p) => `<button class="btn primary" data-action="pick-profile" data-name="${esc(p)}">${esc(p)}</button>`).join("")}
+        ${PROFILES.map((p) => `<button class="profile-card" data-action="pick-profile" data-name="${esc(p)}"><span>${esc(p)}</span><span class="chev">›</span></button>`).join("")}
       </div>
       <p class="muted small">Each phone keeps its own records. You can change this later in Settings.</p>
     </main>`;
 }
 
-function homeSections(query) {
-  const q = query.trim().toLowerCase();
-  const items = getItems().filter((i) => !q || i.name.toLowerCase().includes(q));
+// Home filters, remembered while the app is open (so Back returns to the same view).
+let homeCat = "all";
+let homeQuery = "";
+const PILL_LABELS = { lifts: "Lifts", oly: "Oly", bodyweight: "Bodyweight", wods: "WODs", jumps: "Jumps", cardio: "Cardio", custom: "Custom" };
+
+function homePills() {
+  const used = new Set(getItems().map((i) => i.category));
+  const cats = [{ id: "all", label: "All" }, ...CATEGORIES.filter((c) => used.has(c.id)).map((c) => ({ id: c.id, label: PILL_LABELS[c.id] || c.name }))];
+  return cats
+    .map((c) => `<button class="pill${c.id === homeCat ? " active" : ""}" data-action="pick-cat" data-cat="${esc(c.id)}" aria-pressed="${c.id === homeCat}">${esc(c.label)}</button>`)
+    .join("");
+}
+
+function homeSections() {
+  const q = homeQuery.trim().toLowerCase();
+  const items = getItems().filter((i) => (!q || i.name.toLowerCase().includes(q)) && (homeCat === "all" || i.category === homeCat));
 
   const sections = CATEGORIES.map((cat) => {
     const list = items.filter((i) => i.category === cat.id);
@@ -80,19 +93,23 @@ function homeSections(query) {
         <h2 class="section-title">${esc(cat.name)}</h2>
         <ul class="list">
           ${list
-            .map(
-              (i) => `
+            .map((i) => {
+              const s = listSummaryEntry(i, entriesFor);
+              const best = s
+                ? `<span class="best-wrap"><span class="best">${esc(s.value + s.suffix)}</span>${s.date ? `<span class="best-date">${esc(formatDate(s.date))}</span>` : ""}</span>`
+                : "";
+              return `
             <li><a class="row" href="#/item/${esc(i.id)}">
               <span class="row-main">${thumb(i)}<span>${esc(i.name)}</span></span>
-              <span class="row-meta"><span class="best">${esc(listSummary(i, entriesFor))}</span><span class="chev">›</span></span>
-            </a></li>`
-            )
+              <span class="row-meta">${best}<span class="chev">›</span></span>
+            </a></li>`;
+            })
             .join("")}
         </ul>
       </section>`;
   }).join("");
 
-  return sections || `<p class="muted center-text">Nothing matches “${esc(query)}”.</p>`;
+  return sections || `<p class="muted center-text">Nothing matches${homeQuery ? ` “${esc(homeQuery)}”` : ""}.</p>`;
 }
 
 function viewHome() {
@@ -108,15 +125,34 @@ function viewHome() {
     ${header({ title: `${profile}'s PRs`, right: `<a class="link" href="#/settings">Settings</a>` })}
     <main class="content">
       ${installTip}${storageTip}
-      <input id="search" class="search" type="search" placeholder="Search" autocomplete="off" />
-      <div id="sections">${homeSections("")}</div>
+      <input id="search" class="search" type="search" placeholder="Search" autocomplete="off" value="${esc(homeQuery)}" />
+      <div class="pills" id="pills" role="group" aria-label="Filter by category">${homePills()}</div>
+      <div id="sections">${homeSections()}</div>
     </main>`;
 
   const search = document.getElementById("search");
-  const sections = document.getElementById("sections");
   search.addEventListener("input", () => {
-    sections.innerHTML = homeSections(search.value);
+    homeQuery = search.value;
+    document.getElementById("sections").innerHTML = homeSections();
   });
+  const active = document.querySelector(".pill.active");
+  if (active && active.scrollIntoView) active.scrollIntoView({ inline: "center", block: "nearest" });
+}
+
+// The PR card's numbers: kicker, big result and date (kept in sync after each save).
+function heroStat(item) {
+  const s = listSummaryEntry(item, entriesFor);
+  if (!s) {
+    return `<span class="kicker">Personal record</span><span class="pr-big pr-empty">—</span><span class="pr-date">Log your first result below</span>`;
+  }
+  const parts = s.entry.parts ? `${s.entry.parts.snatch} + ${s.entry.parts.cj}` : "";
+  const sub = [parts, s.date ? formatDate(s.date) : ""].filter(Boolean).join(" · ");
+  return `<span class="kicker">${esc(s.kicker)}</span><span class="pr-big">${esc(s.value)}</span>${sub ? `<span class="pr-date">${esc(sub)}</span>` : ""}`;
+}
+
+function updateHero(item) {
+  const el = document.getElementById("hero-stat");
+  if (el) el.innerHTML = heroStat(item);
 }
 
 function slotsFor(item) {
@@ -198,7 +234,9 @@ function resultRow(item, slot) {
     <li class="result-row" data-slot="${slot}">
       <div class="result-top">
         <div class="result-label">
-          <span>${esc(slotLabel(item, slot))}${esc(total)}</span>
+          ${isWod(item)
+            ? `<span class="badge${slot === SCALED ? " scaled" : ""}">${esc(slotLabel(item, slot))}</span>`
+            : `<span>${esc(slotLabel(item, slot))}${esc(total)}</span>`}
           <span class="result-date">${best ? esc(formatDate(best.date)) : ""}</span>
         </div>
         <div class="result-fields">${rowFields(item, best, capped)}</div>
@@ -213,13 +251,26 @@ function viewItem(id) {
     location.hash = "#/";
     return;
   }
+  const slots = slotsFor(item);
+  let main = slots, extra = [];
+  if (item.type === "weight_reps") {
+    // Show the 1RM and any rep max with a result; tuck the empty ones away until needed.
+    const saved = new Set(entriesFor(item.id).map((e) => e.slot));
+    main = slots.filter((n) => n === 1 || saved.has(n));
+    extra = slots.filter((n) => !main.includes(n));
+  }
+  const list = (ss, cls = "") => `<ul class="list results${cls}" data-item="${esc(item.id)}">${ss.map((slot) => resultRow(item, slot)).join("")}</ul>`;
   app.innerHTML = `
     ${header({ title: item.name, back: true })}
     <main class="content">
-      ${hero(item)}
-      <ul class="list results" data-item="${esc(item.id)}">
-        ${slotsFor(item).map((slot) => resultRow(item, slot)).join("")}
-      </ul>
+      <section class="hero-card">
+        ${hero(item)}
+        <div class="hero-stat" id="hero-stat">${heroStat(item)}</div>
+      </section>
+      ${list(main, isWod(item) ? " wod-cards" : "")}
+      ${extra.length
+        ? `<details class="more-slots"><summary><span class="when-closed">+ Log another rep max</span><span class="when-open">Hide empty rep maxes</span></summary>${list(extra)}</details>`
+        : ""}
     </main>`;
 }
 
@@ -257,8 +308,15 @@ async function saveRow(item, slot, row) {
   const label = slotLabel(item, slot);
   const today = todayISO();
   const when = (e) => (e.date ? ` (set ${formatDate(e.date)})` : "");
+  let flash = false;
   const refresh = () => {
-    if (row.isConnected) row.outerHTML = resultRow(item, slot);
+    const parent = row.parentElement;
+    if (row.isConnected) {
+      row.outerHTML = resultRow(item, slot);
+      const fresh = parent && parent.querySelector(`.result-row[data-slot="${slot}"]`);
+      if (fresh && flash) fresh.classList.add("pr-flash");
+    }
+    updateHero(item);
   };
 
   if (Number.isNaN(value) || Number.isNaN(load)) {
@@ -296,7 +354,8 @@ async function saveRow(item, slot, row) {
   } else if (isBetterEntry(item, candidate, best) || !isBetterEntry(item, best, candidate)) {
     // Better, or equal in rank but different (e.g. same total, different split): keep as a new dated result.
     await addEntry({ item: item.id, slot, unit: best.unit, date: today, ...result });
-    toast(isBetterEntry(item, candidate, best) ? `New ${label} PR!` : `${label} saved`);
+    flash = isBetterEntry(item, candidate, best);
+    toast(flash ? `New ${label} PR!` : `${label} saved`);
   } else {
     const alsoRemoved = entries.filter((e) => e !== best && isBetterEntry(item, e, candidate));
     const extra = alsoRemoved.length
@@ -662,6 +721,10 @@ app.addEventListener("click", (e) => {
   if (action === "back") {
     if (history.length > 1) history.back();
     else location.hash = "#/";
+  } else if (action === "pick-cat") {
+    homeCat = el.dataset.cat;
+    document.getElementById("pills").innerHTML = homePills();
+    document.getElementById("sections").innerHTML = homeSections();
   } else if (action === "sync-connect") {
     pending = pending.then(syncConnect);
   } else if (action === "sync-now") {
