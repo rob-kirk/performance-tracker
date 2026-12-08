@@ -8,7 +8,8 @@ A personal web app (PWA) for Rob and Tawney to track lift rep-maxes, benchmark W
 - `sw.js` = offline support: network first; after 2.5 s falls back to a saved copy if one exists (otherwise keeps waiting); only `res.ok` responses are cached. When adding a new file the app needs offline, add it to `SHELL` in `sw.js` and bump `CACHE`.
 - `.nojekyll` must stay so GitHub Pages serves files untouched.
 - App icon source is `icons/icon.svg` (barbell, chosen by Rob); the PNGs are exported from it.
-- Exercise illustrations in `img/moves/` come from the RepDB free tier (repdb.co). Its licence requires the visible credit in Settings: keep it. Do not use the images as input to AI image tools (licence term 5).
+- Exercise illustrations in `img/moves/`: being replaced with Rob's own art (made in Gemini from text descriptions only; originals in `assets-raw/`). Replaced sets are listed in `OWN_ART` (catalog.js) and get the `own-art` class (charcoal tile, no zoom). The rest are still RepDB free tier (repdb.co): keep the RepDB credit in Settings until `OWN_ART` covers every set, and never use RepDB images as input to AI image tools (licence term 5).
+- Each movement has `<img>-start.webp` and `<img>-peak.webp` (320 px). The list icon is the peak frame, so the peak must be the recognisable "finish" pose (e.g. squat bottom, snatch overhead squat, C&J split jerk). When adding art: resize from the 2048 px originals, and shift the peak frame so the feet sit on the same line as the start frame (prevents bobbing in the crossfade).
 
 ## Data rules
 - Every result is an entry (item, slot, value, date, note, parts); slot = rep count for lifts, 1 = Rx / 2 = Scaled for benchmark WODs, 0 otherwise. `date` can be null (undated Keep baseline). PRs are derived from history, never stored.

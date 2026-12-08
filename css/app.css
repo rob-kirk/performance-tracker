@@ -271,7 +271,6 @@ a.row:active, button.row:active { background: var(--line); }
 }
 
 /* ===================== v0.7: Rob's own illustrations ===================== */
-/* New art has its own charcoal background and breathing room, so no RepDB-style zoom.
-   A slight zoom on the small list tiles keeps the figure readable at 44 px. */
+/* New art has its own charcoal background and breathing room, so it's shown whole (no RepDB-style zoom). */
 .thumb.own-art, .hero.own-art { background: #1a1a1c; }
-.thumb.own-art img { transform: scale(1.18); transform-origin: 50% 55%; }
+.thumb.own-art img { transform: none; }
