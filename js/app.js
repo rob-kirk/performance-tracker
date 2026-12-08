@@ -13,7 +13,7 @@ import {
   isBetterEntry, sameResult, bestEntry, listSummary, listSummaryEntry, readRow, readLoad,
 } from "./results.js";
 
-const APP_VERSION = "0.6.1";
+const APP_VERSION = "0.6.2";
 const app = document.getElementById("app");
 
 // ---------- helpers ----------
@@ -151,7 +151,8 @@ function heroStat(item) {
 }
 
 // Working weights from the current 1RM, rounded to the nearest 5 lb (lifts with a 1RM only).
-const PERCENTS = [70, 75, 80, 85, 90];
+// Five fit on screen; swipe sideways for the rest.
+const PERCENTS = [50, 55, 60, 65, 70, 75, 80, 85, 90, 95];
 function pctStrip(item) {
   if (item.type !== "weight_reps") return "";
   const one = bestEntry(item, entriesFor(item.id, 1));
@@ -165,7 +166,13 @@ function updateHero(item) {
   const el = document.getElementById("hero-stat");
   if (el) el.innerHTML = heroStat(item);
   const strip = document.getElementById("pct-strip");
-  if (strip) strip.innerHTML = pctStrip(item);
+  if (strip) {
+    const old = strip.querySelector(".pct-strip");
+    const x = old ? old.scrollLeft : 0; // keep the swipe position after a save
+    strip.innerHTML = pctStrip(item);
+    const fresh = strip.querySelector(".pct-strip");
+    if (fresh) fresh.scrollLeft = x;
+  }
 }
 
 function slotsFor(item) {
