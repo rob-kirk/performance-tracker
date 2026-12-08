@@ -12,6 +12,7 @@ A personal web app (PWA) for Rob and Tawney to track lift rep-maxes, benchmark W
 
 ## Data rules
 - Every result is an entry (item, slot, value, date, note, parts); slot = rep count for lifts, 1 = Rx / 2 = Scaled for benchmark WODs, 0 otherwise. `date` can be null (undated Keep baseline). PRs are derived from history, never stored.
+- Scaled WODs store `load` (lb): heavier load ranks first, then time/score. Timed WODs can be `capped` (value = reps completed); any finished time beats a capped one. Compare with `isBetterEntry`, not raw values.
 - Olympic Total is one session: `parts = {snatch, cj}`, value = the total. Never derive it from separate snatch / C&J maxes.
 - Rob's results never go in this repo (it is public). Bring data in with Settings → Import (paste code, format `pt-import`).
 - Saving rules (`saveRow` in `app.js`): better value = new dated entry (history kept); same-day edit = overwrite; worse value on a later day = confirmed correction; empty = confirmed removal.

@@ -122,8 +122,7 @@ export const DEFAULT_ITEMS = [
 
   // Jumps & Athletic
   { id: "broad-jump", name: "Broad Jump", category: "jumps", type: "distance", unit: "m", img: "jump-squat" },
-  { id: "box-jump", name: "Box Jump", category: "jumps", type: "height", unit: "in", img: "box-jump" },
-  { id: "vertical-jump", name: "Vertical Jump", category: "jumps", type: "height", unit: "in", img: "jump-squat" },
+  { id: "box-jump", name: "Box Jump (Vertical)", category: "jumps", type: "height", unit: "in", img: "box-jump" },
 
   // Cardio & Endurance
   { id: "central-park-lap", name: "Central Park Cycling Lap", category: "cardio", type: "time", img: "cycling" },

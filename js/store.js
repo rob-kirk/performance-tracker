@@ -9,6 +9,8 @@
 //     date  = "YYYY-MM-DD", the day the result happened.
 //     note  = optional text, e.g. the load used on a scaled WOD ("95 lb")
 //     parts = Olympic Total only: { snatch, cj }
+//     load  = Scaled WODs: weight used in lb (heavier load ranks higher)
+//     capped = timed WODs: true if time-capped; value is then the reps completed
 //     date may be null for undated results (imported from the old Keep note).
 //   Entries are only ever added, corrected or removed by the person; PRs are
 //   worked out from them, never stored separately.
@@ -106,10 +108,14 @@ export async function loadEntries() {
 
 // v0.2 stored benchmark WOD results in slot 0. From v0.3 WODs have Rx (slot 1) and Scaled (slot 2):
 // move any old ones into Rx so nothing is lost.
+// v0.4 merged "Vertical Jump" into "Box Jump (Vertical)": move any vertical-jump results across.
 async function migrate() {
   const wodIds = new Set(getItems().filter((i) => i.category === "wods").map((i) => i.id));
   for (const e of cache.filter((e) => wodIds.has(e.item) && e.slot === 0)) {
     await updateEntry(e, { slot: 1 });
+  }
+  for (const e of cache.filter((e) => e.item === "vertical-jump")) {
+    await updateEntry(e, { item: "box-jump" });
   }
 }
 
@@ -117,7 +123,7 @@ export function entriesFor(itemId, slot) {
   return cache.filter((e) => e.item === itemId && (slot === undefined || e.slot === slot));
 }
 
-export async function addEntry({ item, slot, value, unit, date, note = null, parts = null }) {
+export async function addEntry({ item, slot, value, unit, date, note = null, parts = null, load = null, capped = false }) {
   const now = new Date().toISOString();
   const entry = {
     id: crypto.randomUUID(),
@@ -129,6 +135,8 @@ export async function addEntry({ item, slot, value, unit, date, note = null, par
     date: date || null,
     note: note || null,
     parts: parts || null,
+    load: load || null,
+    capped: !!capped,
     createdAt: now,
     updatedAt: now,
   };
@@ -160,11 +168,12 @@ export async function importEntries(list) {
       continue;
     }
     const date = r.date || null;
-    if (cache.some((e) => e.item === r.item && e.slot === r.slot && e.value === r.value && (e.date || null) === date)) {
+    if (cache.some((e) => e.item === r.item && e.slot === r.slot && e.value === r.value && (e.date || null) === date &&
+        !!e.capped === !!r.capped && (e.load || null) === (r.load || null))) {
       skipped++;
       continue;
     }
-    await addEntry({ item: r.item, slot: r.slot, value: r.value, unit: r.unit, date, note: r.note, parts: r.parts });
+    await addEntry({ item: r.item, slot: r.slot, value: r.value, unit: r.unit, date, note: r.note, parts: r.parts, load: r.load, capped: r.capped });
     added++;
   }
   return { added, skipped };

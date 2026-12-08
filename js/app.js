@@ -4,11 +4,11 @@ import {
   loadEntries, entriesFor, addEntry, updateEntry, deleteEntry, importEntries, storageOk,
 } from "./store.js";
 import {
-  LIFT_REPS, RX, SCALED, isWod, todayISO, formatDate, formatValue, formatTime, splitRounds,
-  isBetter, bestEntry, listSummary, readRow,
+  LIFT_REPS, RX, SCALED, isWod, todayISO, formatDate, formatValue, formatEntry, formatTime, splitRounds,
+  isBetterEntry, sameResult, bestEntry, listSummary, readRow, readLoad,
 } from "./results.js";
 
-const APP_VERSION = "0.3.0";
+const APP_VERSION = "0.4.0";
 const app = document.getElementById("app");
 
 // ---------- helpers ----------
@@ -141,8 +141,11 @@ function field(name, value, { mode = "decimal", placeholder = "", cls = "", labe
     autocomplete="off" value="${esc(value)}" placeholder="${esc(placeholder)}" aria-label="${esc(label)}">`;
 }
 
-function rowFields(item, best) {
-  const v = best ? best.value : null;
+function rowFields(item, best, capped = !!(best && best.capped)) {
+  const v = best && !!best.capped === capped ? best.value : null;
+  if (item.type === "time" && capped) {
+    return `${field("capreps", v ?? "", { mode: "numeric", placeholder: "reps", label: "Reps completed" })}<span class="unit">reps</span>`;
+  }
   switch (item.type) {
     case "weight_reps":
       return `${field("value", v ?? "", { label: "Weight" })}<span class="unit">lb</span>`;
@@ -169,23 +172,33 @@ function rowFields(item, best) {
   }
 }
 
+function wodExtras(item, slot, best, capped) {
+  if (!isWod(item)) return "";
+  const load = slot === SCALED
+    ? `<label class="inline-field">Load ${field("load", (best && best.load) || "", { cls: "short", label: "Load in lb" })}<span class="unit">lb</span></label>`
+    : "";
+  const cap = item.type === "time"
+    ? `<label class="toggle"><input type="checkbox" name="capped" class="capped-toggle"${capped ? " checked" : ""}> Time-capped</label>`
+    : "";
+  const note = `<input class="note" name="note" type="text" enterkeyhint="done" autocomplete="off"
+      value="${esc((best && best.note) || "")}" placeholder="${slot === SCALED ? "Scaling notes, e.g. jumping pull-ups" : "Notes"}" aria-label="Notes">`;
+  return `${load || cap ? `<div class="result-extra">${load}${cap}</div>` : ""}${note}`;
+}
+
 function resultRow(item, slot) {
   const best = bestEntry(item, entriesFor(item.id, slot));
+  const capped = !!(best && best.capped);
   const total = item.type === "oly_total" && best ? ` · ${formatValue(item, best.value)}` : "";
-  const note = isWod(item)
-    ? `<input class="note" name="note" type="text" enterkeyhint="done" autocomplete="off"
-        value="${esc((best && best.note) || "")}" placeholder="${slot === SCALED ? "Load / scaling, e.g. 95 lb" : "Notes"}" aria-label="Notes">`
-    : "";
   return `
-    <li class="result-row${note ? " has-note" : ""}" data-slot="${slot}">
+    <li class="result-row" data-slot="${slot}">
       <div class="result-top">
         <div class="result-label">
           <span>${esc(slotLabel(item, slot))}${esc(total)}</span>
           <span class="result-date">${best ? esc(formatDate(best.date)) : ""}</span>
         </div>
-        <div class="result-fields">${rowFields(item, best)}</div>
+        <div class="result-fields">${rowFields(item, best, capped)}</div>
       </div>
-      ${note}
+      ${wodExtras(item, slot, best, capped)}
     </li>`;
 }
 
@@ -224,8 +237,12 @@ function toast(msg) {
 }
 
 async function saveRow(item, slot, row) {
-  const fields = Object.fromEntries([...row.querySelectorAll("input")].map((i) => [i.name, i.value]));
+  const fields = Object.fromEntries(
+    [...row.querySelectorAll("input")].map((i) => [i.name, i.type === "checkbox" ? i.checked : i.value])
+  );
   const value = readRow(item, fields);
+  const load = isWod(item) && slot === SCALED ? readLoad(fields) : null;
+  const capped = item.type === "time" && !!fields.capped;
   const note = (fields.note || "").trim() || null;
   const parts = item.type === "oly_total" && !Number.isNaN(value) && value !== null
     ? { snatch: Number(String(fields.snatch).replace(",", ".")), cj: Number(String(fields.cj).replace(",", ".")) }
@@ -239,21 +256,22 @@ async function saveRow(item, slot, row) {
     if (row.isConnected) row.outerHTML = resultRow(item, slot);
   };
 
-  if (Number.isNaN(value)) {
+  if (Number.isNaN(value) || Number.isNaN(load)) {
     toast(item.type === "oly_total" ? "Enter both the snatch and the clean & jerk" : "That doesn't look like a valid number");
     return refresh();
   }
   if (value === null) {
     if (!best) return refresh();
-    if (best.date === today || confirm(`Remove your ${label} of ${formatValue(item, best.value)}?`)) {
+    if (best.date === today || confirm(`Remove your ${label} of ${formatEntry(item, best)}?`)) {
       await deleteEntry(best);
       toast(`${label} removed`);
     }
     return refresh();
   }
 
-  const sameParts = !parts || (best && best.parts && best.parts.snatch === parts.snatch && best.parts.cj === parts.cj);
-  if (best && value === best.value && sameParts) {
+  const candidate = { slot, value, load, capped, parts };
+  const result = { value, load, capped, parts, note };
+  if (best && sameResult(candidate, best)) {
     // Same result: only the note may have changed.
     if ((best.note || null) !== note) {
       await updateEntry(best, { note });
@@ -262,28 +280,40 @@ async function saveRow(item, slot, row) {
     return refresh();
   }
 
+  const unit = item.unit || (item.type === "weight_reps" ? "lb" : null);
   if (!best) {
-    await addEntry({ item: item.id, slot, value, unit: item.unit || (item.type === "weight_reps" ? "lb" : null), date: today, note, parts });
+    await addEntry({ item: item.id, slot, unit, date: today, ...result });
     toast(`${label} saved`);
   } else if (best.date === today) {
     // Same day: treat it as fixing what was just typed.
-    await updateEntry(best, { value, note, parts });
+    await updateEntry(best, result);
     toast(`${label} updated`);
-  } else if (isBetter(item, value, best.value) || (value === best.value && !sameParts)) {
-    await addEntry({ item: item.id, slot, value, unit: best.unit, date: today, note, parts });
-    toast(value === best.value ? `${label} saved` : `New ${label} PR!`);
+  } else if (isBetterEntry(item, candidate, best) || !isBetterEntry(item, best, candidate)) {
+    // Better, or equal in rank but different (e.g. same total, different split): keep as a new dated result.
+    await addEntry({ item: item.id, slot, unit: best.unit, date: today, ...result });
+    toast(isBetterEntry(item, candidate, best) ? `New ${label} PR!` : `${label} saved`);
   } else if (
     confirm(
-      `Your ${label} is ${formatValue(item, best.value)}${when(best)}.\n\n` +
-        `Change it to ${formatValue(item, value)}? Only do this to fix a mistake.`
+      `Your ${label} is ${formatEntry(item, best)}${when(best)}.\n\n` +
+        `Change it to ${formatEntry(item, candidate)}? Only do this to fix a mistake.`
     )
   ) {
-    for (const e of entries) if (e !== best && isBetter(item, e.value, value)) await deleteEntry(e);
-    await updateEntry(best, { value, note, parts });
+    for (const e of entries) if (e !== best && isBetterEntry(item, e, candidate)) await deleteEntry(e);
+    await updateEntry(best, result);
     toast(`${label} corrected`);
   }
   refresh();
 }
+
+// Switching "Time-capped" on or off swaps min:sec for reps (nothing is saved until you leave the row).
+app.addEventListener("change", (e) => {
+  if (!e.target.matches(".capped-toggle")) return;
+  const row = e.target.closest(".result-row");
+  const item = getItem(row.closest(".results").dataset.item);
+  const best = bestEntry(item, entriesFor(item.id, Number(row.dataset.slot)));
+  row.querySelector(".result-fields").innerHTML = rowFields(item, best, e.target.checked);
+  row.querySelector(".result-fields input").focus();
+});
 
 app.addEventListener("focusout", (e) => {
   const row = e.target.closest && e.target.closest(".result-row");

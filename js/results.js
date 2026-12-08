@@ -24,8 +24,27 @@ export function isBetter(item, a, b) {
   return RESULT_TYPES[item.type].better === "lower" ? a < b : a > b;
 }
 
+// Is result a better than result b? Works on whole entries because some results need more than the value:
+// - Scaled WODs: the heavier load wins first (closer to Rx), then the time or score.
+// - Timed WODs: any finished time beats a time-capped result; between capped results, more reps wins.
+export function isBetterEntry(item, a, b) {
+  if (isWod(item) && a.slot === SCALED) {
+    const la = a.load || 0, lb = b.load || 0;
+    if (la !== lb) return la > lb;
+  }
+  if (item.type === "time" && !!a.capped !== !!b.capped) return !a.capped;
+  if (item.type === "time" && a.capped) return a.value > b.value;
+  return isBetter(item, a.value, b.value);
+}
+
+export function sameResult(a, b) {
+  const pa = a.parts || {}, pb = b.parts || {};
+  return a.value === b.value && !!a.capped === !!b.capped && (a.load || null) === (b.load || null) &&
+    pa.snatch === pb.snatch && pa.cj === pb.cj;
+}
+
 export function bestEntry(item, entries) {
-  return entries.reduce((best, e) => (!best || isBetter(item, e.value, best.value) ? e : best), null);
+  return entries.reduce((best, e) => (!best || isBetterEntry(item, e, best) ? e : best), null);
 }
 
 function trimNum(n) {
@@ -68,13 +87,19 @@ export function formatValue(item, value) {
   }
 }
 
+// Text for a saved result (handles time-capped results).
+export function formatEntry(item, e) {
+  if (item.type === "time" && e.capped) return `TC · ${trimNum(e.value)} reps`;
+  return formatValue(item, e.value);
+}
+
 // What goes on the right of the home list. Lifts show the 1RM; WODs show Rx, or Scaled if there's no Rx.
 export function listSummary(item, entriesFor) {
   if (isWod(item)) {
     const rx = bestEntry(item, entriesFor(item.id, RX));
-    if (rx) return formatValue(item, rx.value);
+    if (rx) return formatEntry(item, rx);
     const sc = bestEntry(item, entriesFor(item.id, SCALED));
-    return sc ? `${formatValue(item, sc.value)} sc` : "";
+    return sc ? `${formatEntry(item, sc)} sc` : "";
   }
   if (item.type === "weight_reps") {
     const one = bestEntry(item, entriesFor(item.id, 1));
@@ -96,8 +121,19 @@ const num = (s) => {
   return Number.isFinite(n) && n >= 0 ? n : NaN;
 };
 
+// Load on a scaled WOD, in lb. Returns a number, null (empty) or NaN (invalid).
+export function readLoad(fields) {
+  const n = num(fields.load);
+  return n === 0 ? null : n;
+}
+
 // Read a row's inputs. Returns a number, null (all empty) or NaN (invalid).
+// Time-capped WOD results return the reps completed.
 export function readRow(item, fields) {
+  if (item.type === "time" && fields.capped) {
+    const n = num(fields.capreps);
+    return n === null ? null : Number.isNaN(n) ? NaN : Math.floor(n);
+  }
   switch (item.type) {
     case "time": {
       const m = num(fields.min), s = num(fields.sec);
